@@ -1,0 +1,13 @@
+{
+  "author": "Samuel Erowele",
+  "description": "The credit book Nigerian distributors and shops can trust \u2014 append-only ledger, derived balances, WhatsApp receipts.",
+  "license": "MIT",
+  "name": "owebook",
+  "private": true,
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "test": "node --test \"tests/*.test.mjs\""
+  },
+  "type": "module",
+  "version": "0.1.0"
+}

@@ -1,0 +1,11 @@
+version: 1
+frontend:
+  phases:
+    build:
+      commands:
+        # OweBook is plain HTML/CSS/JS — no build step, nothing to install.
+        - echo "Static site, no build required"
+  artifacts:
+    baseDirectory: /
+    files:
+      - "**/*"
