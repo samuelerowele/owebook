@@ -55,7 +55,10 @@ css/styles.css      Mobile-first styles (no framework)
 js/ledger.js        Pure ledger core — balance derivation, FIFO overdue, formatting. No DOM.
 js/seed.js          Demo business data, dates relative to today
 js/app.js           Rendering + interaction; appends entries, never edits them
-tests/              node:test suite for the ledger core
+api/voice.js        Twilio Voice webhook (serverless, Vercel)
+api/call-log.js     GET recent call activity as JSON (web ↔ voice loop)
+lib/voice-ledger.mjs  Voice call-flow state machine + spoken-naira helpers
+tests/              node:test suite (ledger core + voice webhooks)
 amplify.yml         AWS Amplify Hosting build spec (static, no build step)
 ```
 
@@ -72,21 +75,47 @@ Credit entries are positive, payments negative, adjustments signed — all whole
 
 Demo state persists in `localStorage` (key `owebook:v1`) so entries you add survive a refresh; "Reset demo data" in the footer restores the seed business. The production version moves the same entry model to a backend (Java/Spring Boot + PostgreSQL) with per-business accounts.
 
-## Roadmap: OweBook Voice (Twilio)
+## OweBook Voice (Twilio)
 
-The same ledger, reachable by an ordinary phone call — because many retailers would rather call than open an app:
+The same ledger, reachable by an ordinary phone call — because many retailers would rather call than open an app. Built with classic Twilio Voice webhooks (TwiML + `<Gather>` speech/DTMF), deliberately: they work on a Twilio **Trial** account today (Conversation Relay does not), need no LLM or paid API, and upgrade cleanly later.
 
-1. **"How much do I owe?"** — the voice agent identifies the customer and reads the balance and last payment from the ledger
-2. **"I have paid / I will pay on Friday"** — records a payment or payment promise as a ledger entry and confirms it back by voice
-3. **"Send me my statement"** — triggers a WhatsApp summary
+### Call flow
 
-Every call ends with a logged entry visible in the web app. That web ↔ voice loop is the product: one ledger, two ways in.
+1. **Identify** — the caller's number is matched against customer phone numbers. Unknown callers say their shop name (fuzzy-matched, e.g. "Mama Nkechi") or press a demo shop code (1 = Mama Nkechi Stores, 2 = Okafor Wholesale, in seed order).
+2. **Three intents only** — say it or press it:
+   - **Balance (1)** — "how much do I owe?" reads the derived balance, last payment, and due/overdue status.
+   - **Payment promise (2)** — "I will pay one hundred thousand naira on Friday" (speech or keypad amount + `#`, day by speech or days-from-now 1–7) appends a zero-amount `promise` ledger entry and confirms it back. The balance does not move until payment is actually received — a promise is not money.
+   - **Statement (3)** — reads the last three ledger entries aloud, states the balance, and notes a WhatsApp summary link will follow.
+3. **Fallbacks** — unclear speech is repeated once; a second miss logs a `callback` entry and closes politely.
+4. **Every call is logged** — `GET /api/call-log` returns recent calls, their events, voice-appended entries, and current balances. That web ↔ voice loop is the demo moment: promise by phone, see it in the ledger.
 
-Beyond the hackathons: multi-user business accounts, SMS/WhatsApp due-date reminders, distributor–retailer shared balance links, and a paid tier per business.
+Amounts are spoken in words ("two hundred and fifty thousand naira"), and the voice layer imports the **same** `js/ledger.js` core and `js/seed.js` demo business as the web app — one balance derivation, two ways in.
+
+### Pointing a Twilio number at it
+
+Once the account has a voice-capable number (promo credit / upgrade):
+
+1. Twilio Console → Phone Numbers → your number → Voice Configuration.
+2. "A call comes in": **Webhook**, `https://owebook.vercel.app/api/voice`, **HTTP POST**.
+3. Save, then call the number. On a Trial account, callers must be verified numbers and Twilio plays a trial message first — expected, not a bug.
+
+### Environment variables
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `TWILIO_AUTH_TOKEN` | Production only | When set, `/api/voice` validates Twilio's `X-Twilio-Signature` (HMAC-SHA1) and rejects unsigned requests. Unset = demo/local mode, all requests accepted. Never commit the token. |
+
+### Demo script (under 3 minutes)
+
+Call the number → (unknown number) say "Mama Nkechi Stores" → press 1: balance ₦250,000, last payment ₦200,000 → call again, press 2, say "one hundred thousand naira", say "Friday" → open `/api/call-log` (or the web app) and show the promise entry sitting in the same ledger.
+
+### Known limitation
+
+Voice state (call log, voice-appended entries) lives in an in-memory store seeded from the demo data. Serverless instances are ephemeral, so it resets when the instance recycles. The store is isolated behind `createStore()`/`getStore()` in `lib/voice-ledger.mjs` so the production database (Java/Spring Boot + PostgreSQL) replaces it without touching the call flow.
 
 ## Cost to run
 
-**₦0 / $0 at demo scale.** The app is static files (HTML/CSS/JS, no build step) hosted on AWS Amplify Hosting's free tier; there is no server, database, or paid API in the MVP. Amplify's free tier pauses rather than bills if limits are ever exceeded, and the whole app is well under 100 KB.
+**₦0 / $0 at demo scale.** The web app is static files (HTML/CSS/JS, no build step); the voice webhooks are two small serverless functions with no database or paid API. Twilio call minutes are the only metered cost, covered at demo scale by the hackathon promo credit. Amplify's free tier pauses rather than bills if limits are ever exceeded, and the whole app is well under 100 KB.
 
 ## Screenshots
 

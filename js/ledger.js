@@ -13,11 +13,14 @@
  *   {
  *     id:          string, unique
  *     customerId:  string
- *     type:        "credit" | "payment" | "adjustment"
+ *     type:        "credit" | "payment" | "adjustment" | "promise" | "callback"
  *     amount:      signed integer naira.
  *                  credit     -> positive (increases what is owed)
  *                  payment    -> negative (reduces what is owed)
  *                  adjustment -> either sign (correction, with a note)
+ *                  promise    -> 0 (a payment promise; promisedAmount/Date
+ *                                carry the detail, balance does not move)
+ *                  callback   -> 0 (voice fallback: customer asked for help)
  *     note:        string
  *     method:      "cash" | "transfer" | "pos" | null   (payments)
  *     dueDate:     ISO date string | null               (credit entries)
@@ -30,7 +33,7 @@
  * so the web app and the phone call can never disagree about a balance.
  */
 
-export const ENTRY_TYPES = ["credit", "payment", "adjustment"];
+export const ENTRY_TYPES = ["credit", "payment", "adjustment", "promise", "callback"];
 
 /** Signed amount for a new entry, given the type and a positive amount. */
 export function signedAmount(type, amount, direction = "increase") {
@@ -38,6 +41,7 @@ export function signedAmount(type, amount, direction = "increase") {
   if (type === "credit") return value;
   if (type === "payment") return -value;
   if (type === "adjustment") return direction === "decrease" ? -value : value;
+  if (type === "promise" || type === "callback") return 0; // never moves a balance
   throw new Error(`Unknown entry type: ${type}`);
 }
 
@@ -51,12 +55,18 @@ export function makeEntry({
   note = "",
   method = null,
   dueDate = null,
+  promisedAmount = null,
+  promisedDate = null,
   createdAt = new Date().toISOString(),
   source = "web",
 }) {
   if (!ENTRY_TYPES.includes(type)) throw new Error(`Unknown entry type: ${type}`);
   const signed = signedAmount(type, amount, direction);
-  if (signed === 0) throw new Error("Entry amount must be more than ₦0");
+  const zeroAmountOk = type === "promise" || type === "callback";
+  if (signed === 0 && !zeroAmountOk) throw new Error("Entry amount must be more than ₦0");
+  if (type === "promise" && !(Math.round(Math.abs(Number(promisedAmount) || 0)) > 0)) {
+    throw new Error("Promise entries need a promisedAmount more than ₦0");
+  }
   return {
     id,
     customerId,
@@ -65,6 +75,9 @@ export function makeEntry({
     note: String(note || "").trim(),
     method: type === "payment" ? method || "cash" : null,
     dueDate: type === "credit" ? dueDate || null : null,
+    promisedAmount:
+      type === "promise" ? Math.round(Math.abs(Number(promisedAmount))) : null,
+    promisedDate: type === "promise" ? promisedDate || null : null,
     createdAt,
     source,
   };

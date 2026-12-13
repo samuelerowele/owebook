@@ -1,0 +1,49 @@
+/**
+ * POST /api/voice — Twilio Voice webhook for OweBook.
+ *
+ * Point a Twilio number's Voice webhook (HTTP POST) at:
+ *   https://owebook.vercel.app/api/voice
+ *
+ * Works on a Trial account (classic TwiML + <Gather>). Set
+ * TWILIO_AUTH_TOKEN in the environment to enforce Twilio's request
+ * signature; without it, requests are accepted (demo/local only).
+ * Never hardcode the token here.
+ */
+
+import { handleVoice, isValidTwilioSignature } from "../lib/voice-ledger.mjs";
+
+async function readParams(req) {
+  if (req.body && typeof req.body === "object") return req.body;
+  if (typeof req.body === "string") {
+    return Object.fromEntries(new URLSearchParams(req.body));
+  }
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  const raw = Buffer.concat(chunks).toString("utf8");
+  return Object.fromEntries(new URLSearchParams(raw));
+}
+
+export default async function handler(req, res) {
+  if (req.method !== "POST") {
+    res.status(405).setHeader("Content-Type", "text/plain").send("POST only");
+    return;
+  }
+  const params = await readParams(req);
+  const url = new URL(req.url, `https://${req.headers.host || "owebook.vercel.app"}`);
+  const query = Object.fromEntries(url.searchParams);
+
+  const authToken = process.env.TWILIO_AUTH_TOKEN || "";
+  const valid = isValidTwilioSignature({
+    authToken,
+    signature: req.headers["x-twilio-signature"],
+    url: url.toString(),
+    params,
+  });
+  if (!valid) {
+    res.status(403).setHeader("Content-Type", "text/plain").send("Invalid Twilio signature");
+    return;
+  }
+
+  const { status, contentType, body } = handleVoice(params, query);
+  res.status(status).setHeader("Content-Type", contentType).send(body);
+}
