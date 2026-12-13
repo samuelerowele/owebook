@@ -24,7 +24,12 @@ OweBook replaces the paper book with a ledger both sides can trust:
 - **Customers** — running balance per retailer, search, filters (all / overdue / owing / settled), overdue highlighting
 - **Append-only ledger** — credit given, payment received, and adjustment entries, timestamped with notes. Entries are never edited or deleted; a correction is a new adjustment entry with a reason, so the full history stays visible
 - **Overdue logic that means something** — payments are allocated to the oldest credit first (FIFO), so "overdue" is unpaid goods past their agreed due date, not just "has a balance"
-- **Payment confirmation receipt** — amount, method, date, reference, and balance remaining, shareable to the customer via a WhatsApp link
+- **Trust-receipt verification codes** — every payment carries a short code like `OWB-4X5P`, deterministically derived from the entry (no secret, nothing extra stored), shown on the receipt, in the WhatsApp share text, and as a chip in the customer's ledger. Either side can verify it in the web app (**Verify a receipt**) or by phone (**press 4**) and hear/see the amount, customer, date, method and balance after — proof, not just a record
+- **Guided demo tour** — "▶ Watch the story" walks a judge through Mama Nkechi's ₦450k → ₦200k → ₦250k story in 7 steps over the real UI (highlight ring, captions, progress dots, keyboard arrows, reduced-motion respected). Read-only: it never touches the data
+- **Nigerian languages** — English, Pidgin, Hausa, Yoruba and Igbo greetings/menu/balance on the voice line, and a persisted language selector for the web welcome line. Complex voice flows fall back to English with a polite note; full localisation is roadmap
+- **Installable PWA** — manifest + service worker cache the static shell for offline use; `/api/*` is never cached, so voice activity is always live
+- **Responsive, phone to wide desktop** — breakpoints at 430 / 560 / 768 / 1024 / 1440px: bottom-sheet flows and ≥44px touch targets on phone, multi-column dashboard (customers + voice/pricing rail) and sticky customer summary on desktop, hover states only on hover-capable devices, visible keyboard focus, no horizontal overflow, large naira amounts wrap instead of clipping
+- **Payment confirmation receipt** — amount, method, date, reference, receipt code, and balance remaining, shareable to the customer via a WhatsApp link
 - **Voice calls, visible in the web app** — a "Voice calls" section on the dashboard shows recent calls, payment promises and callback requests from the phone line (fetched from `/api/call-log`, with a Refresh button); promises made by phone also appear inside the customer's ledger, marked as recorded by phone call
 - **Mobile-first** — designed for the phone in the distributor's pocket; works just as well on desktop
 - **Demo data built in** — a working Port Harcourt distribution business loads instantly, no signup wall. Dates are generated relative to today, so the demo never goes stale
@@ -57,6 +62,11 @@ js/ledger.js        Pure ledger core — balance derivation, FIFO overdue, forma
 js/seed.js          Demo business data, dates relative to today
 js/app.js           Rendering + interaction; appends entries, never edits them
 js/voice-ui.js      Pure helpers shaping /api/call-log for the Voice calls section
+js/receipt.js       Trust-receipt codes: derive, normalise, DTMF encode/decode, lookup
+js/i18n.js          English/Pidgin/Hausa/Yoruba/Igbo greetings, menu, balance lines
+js/tour.js          Guided demo tour step definitions (pure data)
+manifest.json + sw.js  PWA installability + offline shell (never caches /api)
+assets/             Logo mark + Open Graph image (SVG)
 api/voice.js        Twilio Voice webhook (serverless, Vercel)
 api/call-log.js     GET recent call activity as JSON (web ↔ voice loop)
 lib/voice-ledger.mjs  Voice call-flow state machine + spoken-naira helpers
@@ -85,12 +95,14 @@ The same ledger, reachable by an ordinary phone call — because many retailers 
 
 ### Call flow
 
-1. **Identify** — the caller's number is matched against customer phone numbers. Unknown callers say their shop name (fuzzy-matched, e.g. "Mama Nkechi") or press a demo shop code (1 = Mama Nkechi Stores, 2 = Okafor Wholesale, in seed order).
-2. **Three intents only** — say it or press it, in formal English, informal English or Nigerian Pidgin:
+1. **Language** — press 1 English, 2 Pidgin, 3 Hausa, 4 Yoruba, 5 Igbo (or say the name). Greetings, menu and the balance sentence localise; complex flows continue in English with a polite note in the chosen language. Silence defaults to English — never a dead end.
+2. **Identify** — the caller's number is matched against customer phone numbers. Unknown callers say their shop name (fuzzy-matched, e.g. "Mama Nkechi") or press a demo shop code (1 = Mama Nkechi Stores, 2 = Okafor Wholesale, in seed order).
+3. **Four intents** — say it or press it, in formal English, informal English or Nigerian Pidgin:
    - **Balance (1)** — "how much do I owe?", "how much I dey owe?", "wetin remain?", "my balance" reads the derived balance, last payment, and due/overdue status.
    - **Payment promise (2)** — "I will pay one hundred thousand naira on Friday", or one-shot "I go pay two fifty k on Friday" / "na Friday I go pay" (amounts like `two fifty k`, `250 thousand`, `₦100,000`, `one point five million`; days like `tomorrow`, `next tomorrow`, `next week Monday`, `end of month`; or keypad amount + `#` and days-from-now 1–7) appends a zero-amount `promise` ledger entry and confirms it back. The balance does not move until payment is actually received — a promise is not money.
    - **Statement (3)** — "send my statement", "wetin I don pay" reads the last three ledger entries aloud, states the balance, and notes a WhatsApp summary link will follow.
-3. **Fallbacks** — unclear speech is repeated once; a second miss logs a `callback` entry and closes politely.
+   - **Verify receipt (4)** — "verify receipt" then say the code ("O W B 4 X 5 P") or key it in multi-tap style: each character is its keypad key + tap position, digits use tap 0 (so `4X5P` = `40 92 50 71`), then `#`. The agent reads back amount, date, method and balance after, or says the code was not recognised (one retry).
+4. **Fallbacks** — unclear speech is repeated once; a second miss logs a `callback` entry and closes politely.
 4. **Every call is logged and visible in the web app** — `GET /api/call-log` returns recent calls, their events, voice-appended entries, and current balances; the dashboard's **Voice calls** section renders it (promises & callback requests first, then recent calls, with a Refresh button), and phone promises appear inside the customer's ledger. That web ↔ voice loop is the demo moment: promise by phone, see it in the ledger.
 
 Amounts are spoken in words ("two hundred and fifty thousand naira"), and the voice layer imports the **same** `js/ledger.js` core and `js/seed.js` demo business as the web app — one balance derivation, two ways in.
@@ -125,13 +137,17 @@ The adapter (`lib/voice-state-store.mjs`) is a tiny load/save interface; load/sa
 
 ### Demo script (under 3 minutes)
 
-Full shot-by-shot script: [docs/demo-script.md](docs/demo-script.md). Short version: call the number → "how much I dey owe?" → balance ₦250,000 → call again, "I go pay two fifty k on Friday" → open the web app, tap Refresh in Voice calls, show the promise in the same ledger.
+Full shot-by-shot script: [docs/demo-script.md](docs/demo-script.md). Short version: call the number → press 2 for Pidgin → "how much I dey owe?" → balance ₦250,000 → call again, "I go pay two fifty k on Friday" → press 4 and verify receipt `OWB-4X5P` by voice → open the web app, tap Refresh in Voice calls, show the promise and the same code verified in the ledger. No phone handy? The web **Watch the story** tour tells the same story in 60 seconds.
 
 Submission drafts live in [docs/](docs/): Devpost submission, demo script, AWS article draft.
 
 ### Known limitation
 
 Voice state (call log, voice-appended entries) is seeded from the demo data. With the persistence env vars above it survives instance recycling; without them it is memory-only. Either way the store is isolated behind `createStore()`/`getStore()` in `lib/voice-ledger.mjs` so the production database (Java/Spring Boot + PostgreSQL) replaces it without touching the call flow. Concurrent calls could race on the state file — acceptable at demo scale, solved properly by the database.
+
+## Pricing (honest)
+
+**Free pilot** while OweBook is in hackathon/demo stage — no card, no invented customers or metrics. Planned after pilot (not charged today): **₦2,500/month per distributor** for the ledger + WhatsApp receipts, with the voice line as a paid add-on once call costs are proven with real shops. The in-app "For distributors" card says exactly this.
 
 ## Cost to run
 

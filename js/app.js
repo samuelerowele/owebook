@@ -21,6 +21,9 @@ import {
 } from "./ledger.js";
 import { seedState } from "./seed.js";
 import { mergeVoiceEntries, voiceActivity } from "./voice-ui.js";
+import { findReceipt, receiptCodeForEntry } from "./receipt.js";
+import { LANGUAGES, isLanguage, welcomeLine } from "./i18n.js";
+import { TOUR_CUSTOMER_ID, TOUR_STEPS, tourStep } from "./tour.js";
 
 const STORAGE_KEY = "owebook:v1";
 const app = document.getElementById("app");
@@ -51,9 +54,24 @@ function saveState(state) {
 }
 
 let state = loadState();
-let view = { name: "home" }; // { name: "home" } | { name: "customer", id }
+let view = { name: "home" }; // home | customer | verify
 let filter = "all"; // all | overdue | owing | settled
 let search = "";
+let verifyPrefill = "";
+let tourIndex = null; // null = tour closed; otherwise index into TOUR_STEPS
+
+const LANG_KEY = "owebook:lang";
+let language = (() => {
+  try {
+    const saved = localStorage.getItem(LANG_KEY);
+    return isLanguage(saved) ? saved : "en";
+  } catch { return "en"; }
+})();
+function setLanguage(code) {
+  language = isLanguage(code) ? code : "en";
+  try { localStorage.setItem(LANG_KEY, language); } catch { /* session only */ }
+  document.documentElement.lang = language === "pcm" ? "en" : language;
+}
 
 /* Voice-call activity from /api/call-log (the web ↔ voice loop).
    status: idle | loading | loaded | error. Fetched once, then cached;
@@ -78,7 +96,16 @@ async function fetchVoiceCalls(force = false) {
   }
   paintVoiceSection();
   // A promise made by phone should also appear in that customer's ledger.
-  if (view.name === "customer" && voiceState.status === "loaded") render();
+  if (view.name === "customer" && voiceState.status === "loaded") setLanguage(language);
+render();
+
+/* PWA: installable + offline shell. The service worker caches static
+   assets only and never touches /api (voice/call-log must stay live). */
+if ("serviceWorker" in navigator && /^https?:$/.test(window.location.protocol)) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(() => { /* offline is a bonus */ });
+  });
+}
 }
 
 const today = () => isoDate();
@@ -208,7 +235,21 @@ function renderHome() {
     .slice(0, 5);
 
   app.innerHTML = `
-    <section class="hero" aria-label="Total outstanding">
+    <section class="welcome-bar" aria-label="Welcome">
+      <p class="welcome-line" id="welcomeLine">${esc(welcomeLine(language))}</p>
+      <label class="lang-picker">
+        <span class="sr-only">Language</span>
+        <select id="languageSelect" aria-label="Language">
+          ${LANGUAGES.map((l) => `<option value="${l.code}" ${l.code === language ? "selected" : ""}>${l.label}</option>`).join("")}
+        </select>
+      </label>
+    </section>
+    <div class="home-actions">
+      <button class="btn btn-amber" id="watchStoryBtn" type="button">▶ Watch the story</button>
+      <button class="btn btn-ghost" id="verifyReceiptBtn" type="button">🔎 Verify a receipt</button>
+    </div>
+    <div class="dashboard-top">
+    <section class="hero" data-tour="hero" aria-label="Total outstanding">
       <p class="hero-label">Total outstanding</p>
       <p class="hero-amount">${formatNaira(s.totalOutstanding)}</p>
       <p class="hero-sub">Owed by ${s.owingCount} customer${s.owingCount === 1 ? "" : "s"}${
@@ -240,7 +281,10 @@ function renderHome() {
         <p class="stat-note">Append-only, timestamped</p>
       </div>
     </section>
+    </div>
 
+    <div class="dashboard-columns">
+    <div class="dashboard-main">
     <div class="section-head">
       <h2>Customers</h2>
       <button class="btn btn-amber" id="addCustomerBtn" type="button" style="min-height:44px;padding:0.55rem 1rem">+ Add customer</button>
@@ -262,7 +306,7 @@ function renderHome() {
             .map(
               ({ customer, status }) => `
           <button class="customer-card ${status.kind === "overdue" ? "is-overdue" : status.kind === "settled" ? "is-settled" : ""}"
-                  type="button" data-customer="${customer.id}">
+                  type="button" data-customer="${customer.id}" ${customer.id === TOUR_CUSTOMER_ID ? 'data-tour="mama-card"' : ""}>
             <span class="avatar" aria-hidden="true">${esc(initials(customer.name))}</span>
             <span class="customer-main">
               <p class="customer-name">${esc(customer.name)}</p>
@@ -280,6 +324,8 @@ function renderHome() {
         : `<div class="empty"><p><strong>No customers match.</strong></p><p>Try a different search or filter.</p></div>`
     }
 
+    </div>
+    <aside class="dashboard-side">
     <div class="section-head"><h2>Recent activity</h2></div>
     <div class="activity">
       ${recent
@@ -298,9 +344,32 @@ function renderHome() {
         .join("")}
     </div>
 
-    <section id="voiceSection" aria-label="Voice calls">${voiceSectionHtml()}</section>`;
+    <section id="voiceSection" data-tour="voice" aria-label="Voice calls">${voiceSectionHtml()}</section>
+
+    <section class="pricing-card" aria-label="Pricing for distributors">
+      <div>
+        <h2>For distributors</h2>
+        <p><strong>Free pilot</strong> while OweBook is in hackathon/demo stage — no card, no fake customers, no invented numbers.</p>
+        <p class="pricing-planned">Planned pricing after pilot (not charged today): <strong>₦2,500/month</strong> per distributor for ledger + WhatsApp receipts; voice line as a paid add-on once call costs are proven with real shops.</p>
+      </div>
+      <div class="pricing-badge">Pilot<br><strong>₦0</strong></div>
+    </section>
+    </aside>
+    </div>`;
 
   document.getElementById("addCustomerBtn").addEventListener("click", openAddCustomer);
+  document.getElementById("watchStoryBtn").addEventListener("click", () => startTour(0));
+  document.getElementById("verifyReceiptBtn").addEventListener("click", () => {
+    verifyPrefill = "";
+    view = { name: "verify" };
+    render();
+    window.scrollTo({ top: 0 });
+  });
+  document.getElementById("languageSelect").addEventListener("change", (e) => {
+    setLanguage(e.target.value);
+    renderHome();
+    toast(`Language: ${LANGUAGES.find((l) => l.code === language).label}`);
+  });
   const searchInput = document.getElementById("searchInput");
   searchInput.addEventListener("input", () => {
     search = searchInput.value;
@@ -381,7 +450,8 @@ function renderCustomer(id) {
 
   app.innerHTML = `
     <button class="back-btn" id="backBtn" type="button">← All customers</button>
-    <section class="detail-head ${status.kind === "overdue" ? "is-overdue" : ""}">
+    <div class="customer-layout">
+    <section class="detail-head ${status.kind === "overdue" ? "is-overdue" : ""}" data-tour="customer-head">
       <div class="detail-top">
         <span class="avatar" aria-hidden="true">${esc(initials(customer.name))}</span>
         <div style="min-width:0">
@@ -390,7 +460,7 @@ function renderCustomer(id) {
           ${esc(customer.phone)} · customer since ${esc(customer.since)}</p>
         </div>
       </div>
-      <div class="detail-balance-row">
+      <div class="detail-balance-row" data-tour="balance">
         <div>
           <p class="detail-balance-label">${status.balance < 0 ? "In credit" : "Balance owed"}</p>
           <p class="detail-balance ${status.balance <= 0 ? "settled" : ""}">${formatNaira(Math.abs(status.balance))}</p>
@@ -408,11 +478,11 @@ function renderCustomer(id) {
         <button class="btn btn-ghost" id="adjustBtn" type="button">± Adjustment</button>
       </div>
     </section>
-
+    <div class="customer-ledger-col">
     <div class="section-head"><h2>Ledger</h2><span style="color:var(--muted);font-size:0.88rem">${rows.length} entries</span></div>
     ${
       rows.length
-        ? `<div class="ledger">${rows
+        ? `<div class="ledger" data-tour="ledger">${rows
             .map(
               (e) => `
           <article class="entry">
@@ -420,6 +490,7 @@ function renderCustomer(id) {
             <div class="entry-main">
               <p class="entry-title">${esc(entryTitle(e))}</p>
               ${e.note ? `<p class="entry-note">${esc(e.note)}</p>` : ""}
+              ${e.type === "payment" ? `<p class="entry-receipt"><button class="receipt-code-chip" type="button" data-verify-code="${receiptCodeForEntry(e)}" title="Verify this receipt">🧾 ${receiptCodeForEntry(e)}</button></p>` : ""}
               <p class="entry-when">${formatDateTime(e.createdAt)}${
                 e.dueDate ? ` · due ${formatDate(e.dueDate)}` : ""
               }${e.source === "voice" ? " · recorded by phone call" : ""}</p>
@@ -433,7 +504,9 @@ function renderCustomer(id) {
             .join("")}</div>
           <p class="ledger-note">Balance = sum of all entries above. Entries can't be edited or deleted — a correction is a new adjustment entry.</p>`
         : `<div class="empty"><p><strong>No entries yet.</strong></p><p>Give credit or record a payment to start this ledger.</p></div>`
-    }`;
+    }
+    </div>
+    </div>`;
 
   document.getElementById("backBtn").addEventListener("click", () => {
     view = { name: "home" };
@@ -442,6 +515,14 @@ function renderCustomer(id) {
   document.getElementById("recordPaymentBtn").addEventListener("click", () => openEntryForm(customer, "payment"));
   document.getElementById("giveCreditBtn").addEventListener("click", () => openEntryForm(customer, "credit"));
   document.getElementById("adjustBtn").addEventListener("click", () => openEntryForm(customer, "adjustment"));
+  app.querySelectorAll("[data-verify-code]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      verifyPrefill = btn.dataset.verifyCode;
+      view = { name: "verify" };
+      render();
+      window.scrollTo({ top: 0 });
+    })
+  );
 }
 
 /* --------------------------------------------------------------- WhatsApp */
@@ -474,6 +555,7 @@ function receiptMessage(customer, entry, newBalance) {
     `Amount: ${formatNaira(-entry.amount)} (${entry.method === "pos" ? "POS" : entry.method})`,
     `Date: ${formatDateTime(entry.createdAt)}`,
     `Reference: ${entry.id.toUpperCase()}`,
+    `Receipt code: ${receiptCodeForEntry(entry)} — verify it any time in OweBook (Verify a receipt) or by calling the OweBook number and pressing 4.`,
     newBalance > 0
       ? `Balance remaining: ${formatNaira(newBalance)}`
       : newBalance < 0
@@ -693,6 +775,8 @@ function showReceipt(customer, entry) {
         <div class="receipt-row"><span>Method</span><span>${entry.method === "pos" ? "POS" : esc(entry.method)}</span></div>
         <div class="receipt-row"><span>Date</span><span>${formatDateTime(entry.createdAt)}</span></div>
         <div class="receipt-row"><span>Reference</span><span>${esc(entry.id.toUpperCase())}</span></div>
+        <div class="receipt-row receipt-code-row"><span>Receipt code</span><span class="receipt-code-big">${receiptCodeForEntry(entry)}</span></div>
+        <p class="receipt-verify-note">Either side can verify this code in OweBook or by calling the OweBook number and pressing 4.</p>
         <div class="receipt-row"><span>${newBalance < 0 ? "In credit" : "Balance remaining"}</span>
           <span>${formatNaira(Math.abs(newBalance))}${newBalance === 0 ? " — settled ✓" : ""}</span></div>
       </div>
@@ -757,12 +841,159 @@ function openAddCustomer() {
   });
 }
 
+/* ---------------------------------------------------------- verify receipt */
+function verifyResultHtml(codeInput) {
+  if (!codeInput) return "";
+  const found = findReceipt(state.entries, state.customers, codeInput);
+  if (!found) {
+    return `<div class="verify-result not-found" role="status">
+      <p class="verify-status">✕ Code not recognised</p>
+      <p>No payment in this ledger matches <strong>${esc(codeInput.toUpperCase())}</strong>.
+      Check the code on the receipt — it looks like <strong>OWB-7K2P</strong> — and try again.</p>
+    </div>`;
+  }
+  const { code, entry, customer, balanceAfter } = found;
+  return `<div class="verify-result found" role="status">
+    <p class="verify-status">✓ Receipt confirmed</p>
+    <p class="receipt-code-big">${code}</p>
+    <div class="receipt-card">
+      <div class="receipt-row"><span>Amount paid</span><span>${formatNaira(-entry.amount)}</span></div>
+      <div class="receipt-row"><span>Customer</span><span>${esc(customer ? customer.name : "—")}</span></div>
+      <div class="receipt-row"><span>Date</span><span>${formatDateTime(entry.createdAt)}</span></div>
+      <div class="receipt-row"><span>Method</span><span>${entry.method === "pos" ? "POS" : esc(entry.method || "cash")}</span></div>
+      <div class="receipt-row"><span>${balanceAfter < 0 ? "In credit after" : "Balance after"}</span>
+        <span>${formatNaira(Math.abs(balanceAfter))}${balanceAfter === 0 ? " — settled ✓" : ""}</span></div>
+    </div>
+    <p class="verify-note">The same answer the voice agent gives: call the OweBook number, press 4, and say or key in this code.</p>
+  </div>`;
+}
+
+function renderVerify() {
+  app.innerHTML = `
+    <button class="back-btn" id="backBtn" type="button">← Back to dashboard</button>
+    <section class="verify-card">
+      <h2>🔎 Verify a receipt</h2>
+      <p>Every OweBook payment carries a trust-receipt code like <strong>OWB-7K2P</strong>.
+      Enter it to see the amount, customer, date, method and balance after — proof either side can check.</p>
+      <form id="verifyForm" novalidate>
+        <div class="field">
+          <label for="verifyInput">Receipt code</label>
+          <input id="verifyInput" type="text" inputmode="text" autocomplete="off"
+            autocapitalize="characters" spellcheck="false" placeholder="OWB-7K2P"
+            value="${esc(verifyPrefill)}" />
+        </div>
+        <button class="btn btn-primary btn-block" type="submit" style="margin-top:1rem">Verify receipt</button>
+      </form>
+      <div id="verifyResult">${verifyResultHtml(verifyPrefill)}</div>
+    </section>`;
+  document.getElementById("backBtn").addEventListener("click", () => {
+    view = { name: "home" };
+    render();
+  });
+  document.getElementById("verifyForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    verifyPrefill = document.getElementById("verifyInput").value.trim();
+    document.getElementById("verifyResult").innerHTML = verifyResultHtml(verifyPrefill);
+  });
+}
+
+/* ------------------------------------------------------------- guided tour */
+/* Read-only: navigates + captions real screens, never mutates state. */
+function mamaReceiptCode() {
+  const payment = entriesFor(state.entries, TOUR_CUSTOMER_ID)
+    .filter((e) => e.type === "payment")
+    .pop();
+  return payment ? receiptCodeForEntry(payment) : "OWB-7K2P";
+}
+
+function clearTourHighlight() {
+  document.querySelectorAll(".tour-highlight").forEach((el) =>
+    el.classList.remove("tour-highlight")
+  );
+}
+
+function paintTour() {
+  const root = document.getElementById("tourRoot");
+  if (!root) return;
+  if (tourIndex === null) {
+    root.innerHTML = "";
+    clearTourHighlight();
+    return;
+  }
+  const step = tourStep(tourIndex);
+  const code = mamaReceiptCode();
+  root.innerHTML = `
+    <div class="tour-card" role="dialog" aria-modal="false" aria-labelledby="tourTitle">
+      <div class="tour-head">
+        <p class="tour-kicker">Watch the story · ${tourIndex + 1} of ${TOUR_STEPS.length}</p>
+        <button class="icon-btn" id="tourSkip" type="button" aria-label="Skip tour">✕</button>
+      </div>
+      <h2 id="tourTitle">${esc(step.title)}</h2>
+      <p class="tour-caption">${esc(step.caption.replaceAll("{receiptCode}", code))}</p>
+      <div class="tour-dots" aria-hidden="true">
+        ${TOUR_STEPS.map((_, i) => `<span class="${i === tourIndex ? "on" : ""}"></span>`).join("")}
+      </div>
+      <div class="tour-actions">
+        <button class="btn btn-ghost" id="tourBack" type="button" ${tourIndex === 0 ? "disabled" : ""}>← Back</button>
+        <button class="btn btn-primary" id="tourNext" type="button">
+          ${tourIndex === TOUR_STEPS.length - 1 ? "Finish ✓" : "Next →"}
+        </button>
+      </div>
+    </div>`;
+  document.getElementById("tourSkip").addEventListener("click", endTour);
+  document.getElementById("tourBack").addEventListener("click", () => goTour(tourIndex - 1));
+  document.getElementById("tourNext").addEventListener("click", () =>
+    tourIndex === TOUR_STEPS.length - 1 ? endTour() : goTour(tourIndex + 1)
+  );
+  // Highlight + reveal the real UI element this step is about.
+  clearTourHighlight();
+  const target = step.target ? document.querySelector(step.target) : null;
+  if (target) {
+    target.classList.add("tour-highlight");
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+  }
+  document.getElementById("tourNext")?.focus({ preventScroll: true });
+}
+
+function goTour(index) {
+  tourIndex = Math.min(Math.max(index, 0), TOUR_STEPS.length - 1);
+  const step = tourStep(tourIndex);
+  if (step.view === "customer") view = { name: "customer", id: TOUR_CUSTOMER_ID };
+  else if (step.view === "verify") {
+    verifyPrefill = mamaReceiptCode();
+    view = { name: "verify" };
+  } else view = { name: "home" };
+  render(); // render() re-paints the tour overlay for the new view
+}
+
+function startTour(index = 0) {
+  goTour(index);
+}
+
+function endTour() {
+  tourIndex = null;
+  view = { name: "home" }; // tour is read-only; land back on the dashboard
+  render();
+  window.scrollTo({ top: 0 });
+  toast("Tour finished — the book is yours to explore");
+}
+
+document.addEventListener("keydown", (e) => {
+  if (tourIndex === null) return;
+  if (e.key === "Escape") endTour();
+  else if (e.key === "ArrowRight") goTour(tourIndex + 1);
+  else if (e.key === "ArrowLeft") goTour(tourIndex - 1);
+});
+
 /* ------------------------------------------------------------------- boot */
 function render() {
   document.getElementById("businessName").textContent =
     `${state.business.name} · ${state.business.location}`;
   if (view.name === "customer") renderCustomer(view.id);
+  else if (view.name === "verify") renderVerify();
   else renderHome();
+  paintTour();
 }
 
 document.getElementById("brandBtn").addEventListener("click", () => {

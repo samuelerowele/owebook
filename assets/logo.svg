@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="OweBook logo">
+  <rect width="512" height="512" rx="112" fill="#0b3d2e"/>
+  <path d="M128 96h256a32 32 0 0 1 32 32v288a32 32 0 0 1-32 32H128z" fill="#f7f5ef"/>
+  <path d="M128 96h64v352h-64z" fill="#f5b942"/>
+  <text x="304" y="318" font-family="Georgia, 'Times New Roman', serif" font-size="210" font-weight="700" fill="#0b3d2e" text-anchor="middle">₦</text>
+  <path d="M232 368h144" stroke="#116149" stroke-width="18" stroke-linecap="round"/>
+</svg>

@@ -17,15 +17,26 @@ import {
 const call = (store, params, query = {}) =>
   handleVoice({ CallSid: "CA-test", ...params }, query, store).body;
 
-test("known caller is greeted by name and offered the three intents", () => {
+test("known caller is greeted by name, chooses a language, then gets the intents", () => {
   const store = createStore();
   // Mama Nkechi's seed number is 08030000001 -> +2348030000001
-  const twiml = call(store, { From: "+2348030000001" });
+  const ask = call(store, { From: "+2348030000001" });
+  assert.match(ask, /Welcome to OweBook, Mama Nkechi Stores/);
+  assert.match(ask, /Choose your language/);
+  assert.match(ask, /Press 1 for English/);
+  assert.match(ask, /Press 5 for Igbo/);
+  assert.match(ask, /<Gather/);
+
+  const twiml = call(
+    store,
+    { From: "+2348030000001", Digits: "1" },
+    { step: "language", customer: "c-mama-nkechi" }
+  );
   assert.match(twiml, /Welcome to OweBook, Mama Nkechi Stores/);
   assert.match(twiml, /press 1/);
   assert.match(twiml, /press 2/);
   assert.match(twiml, /press 3/);
-  assert.match(twiml, /<Gather/);
+  assert.match(twiml, /press 4/); // verify receipt
 });
 
 test("balance enquiry speaks the derived balance, last payment and due date", () => {
@@ -55,8 +66,13 @@ test("overdue caller hears the overdue amount", () => {
 
 test("unknown caller identifies by spoken shop name (fuzzy match)", () => {
   const store = createStore();
-  const ask = call(store, { From: "+2347000000000" });
-  assert.match(ask, /could not recognise this phone number/);
+  const languageAsk = call(store, { From: "+2347000000000" });
+  assert.match(languageAsk, /Choose your language/);
+  const ask = call(
+    store,
+    { From: "+2347000000000", Digits: "1" },
+    { step: "language" }
+  );
   assert.match(ask, /say your shop name/);
 
   const twiml = call(

@@ -320,16 +320,237 @@ a { color: var(--green-700); }
 }
 .toast[hidden] { display: none; }
 
-/* ---------- Wider screens ---------- */
-@media (min-width: 720px) {
+/* ---------- Welcome / language / home actions ---------- */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+.welcome-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 0.75rem; margin-bottom: 0.75rem; min-width: 0;
+}
+.welcome-line {
+  margin: 0; font-weight: 600; color: var(--green-900);
+  overflow-wrap: anywhere; min-width: 0;
+}
+.lang-picker select {
+  min-height: 44px; padding: 0.5rem 0.7rem; font-size: 0.95rem; font-weight: 600;
+  border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink);
+}
+.home-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.65rem; margin-bottom: 0.9rem; }
+.home-actions .btn { min-height: 48px; padding-left: 0.5rem; padding-right: 0.5rem; }
+
+/* ---------- Receipt codes + verify ---------- */
+.entry-receipt { margin: 0.35rem 0 0; }
+.receipt-code-chip {
+  min-height: 44px; padding: 0.3rem 0.7rem; border-radius: 999px;
+  border: 1.5px dashed var(--green-700); background: var(--green-100);
+  color: var(--green-900); font-weight: 800; letter-spacing: 0.04em; font-size: 0.85rem;
+}
+.receipt-code-big {
+  font-size: clamp(1.5rem, 7vw, 2rem); font-weight: 900; letter-spacing: 0.08em;
+  color: var(--green-900); overflow-wrap: anywhere;
+}
+.receipt-code-row { align-items: center; }
+.receipt-verify-note, .verify-note { color: var(--muted); font-size: 0.88rem; margin: 0; }
+.verify-card {
+  background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+  box-shadow: var(--shadow); padding: 1.25rem; margin-top: 0.5rem;
+  max-width: 720px; margin-inline: auto;
+}
+.verify-card h2 { margin-top: 0; }
+.verify-card input {
+  width: 100%; padding: 0.9rem 1rem; font-size: 1.25rem; font-weight: 800;
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink);
+  border: 1.5px solid var(--line); border-radius: 12px; background: #fff;
+  min-height: 52px;
+}
+.verify-result { margin-top: 1.1rem; border-radius: var(--radius); padding: 1rem; }
+.verify-result.found { background: var(--green-100); }
+.verify-result.not-found { background: var(--red-bg); }
+.verify-status { margin: 0 0 0.4rem; font-weight: 900; font-size: 1.1rem; }
+.verify-result.found .verify-status { color: var(--green-700); }
+.verify-result.not-found .verify-status { color: var(--red); }
+.verify-result .receipt-card { background: #fff; margin: 0.8rem 0; }
+
+/* ---------- Pricing ---------- */
+.pricing-card {
+  display: flex; gap: 1rem; justify-content: space-between; align-items: flex-start;
+  background: linear-gradient(150deg, #fff8e6, #fff); border: 1.5px solid #f0d48a;
+  border-radius: 20px; padding: 1.15rem; margin-top: 1.6rem; box-shadow: var(--shadow);
+  min-width: 0;
+}
+.pricing-card h2 { margin: 0 0 0.4rem; font-size: 1.1rem; }
+.pricing-card p { margin: 0.3rem 0; overflow-wrap: anywhere; }
+.pricing-planned { color: var(--muted); font-size: 0.92rem; }
+.pricing-badge {
+  flex: 0 0 auto; text-align: center; background: var(--green-900); color: #fff;
+  border-radius: 14px; padding: 0.7rem 0.9rem; font-size: 0.85rem; line-height: 1.25;
+}
+.pricing-badge strong { font-size: 1.5rem; color: var(--amber); }
+
+/* ---------- Guided tour ---------- */
+.tour-card {
+  position: fixed; z-index: 55; left: 0.75rem; right: 0.75rem;
+  bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  background: var(--card); border: 2px solid var(--green-900); border-radius: 20px;
+  box-shadow: 0 18px 50px rgba(8, 32, 24, 0.35); padding: 1rem 1.1rem;
+  max-height: min(62dvh, 520px); overflow-y: auto;
+}
+.tour-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.tour-kicker {
+  margin: 0; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--amber-dark);
+}
+.tour-card h2 { margin: 0.35rem 0 0.4rem; font-size: 1.2rem; }
+.tour-caption { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.tour-dots { display: flex; gap: 0.4rem; margin: 0.9rem 0; }
+.tour-dots span { width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
+.tour-dots span.on { background: var(--amber); outline: 2px solid var(--green-900); outline-offset: 1px; }
+.tour-actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 0.6rem; }
+.tour-actions .btn { min-height: 48px; }
+.tour-actions .btn[disabled] { opacity: 0.45; cursor: default; }
+.tour-highlight {
+  outline: 3px solid var(--amber) !important; outline-offset: 3px;
+  box-shadow: 0 0 0 6px rgba(245, 185, 66, 0.28), var(--shadow) !important;
+  scroll-margin: 90px 0 40dvh;
+}
+
+/* ---------- Responsive foundations ---------- */
+html { scroll-behavior: smooth; }
+body { overflow-x: hidden; }
+img, svg { max-width: 100%; }
+.brand-mark { object-fit: cover; }
+.topbar-inner, .app, .footer { width: 100%; }
+.app { padding-inline: clamp(0.85rem, 4vw, 1.5rem); }
+.topbar-inner { padding-inline: clamp(0.85rem, 4vw, 1.5rem); }
+.chip { min-height: 44px; }
+.search { min-height: 52px; }
+.activity-row { min-height: 56px; }
+.back-btn, .link-btn { min-height: 44px; }
+.customer-card, .activity-row, .entry, .stat { min-width: 0; }
+.customer-balance, .stat-value, .entry-amount, .detail-balance, .hero-amount {
+  overflow-wrap: anywhere; word-break: break-word;
+}
+.dashboard-top, .dashboard-columns, .customer-layout { display: grid; gap: 0; min-width: 0; }
+.dashboard-main, .dashboard-side, .customer-ledger-col { min-width: 0; }
+.dashboard-side .section-head:first-child { margin-top: 1.6rem; }
+
+/* Visible keyboard focus everywhere */
+:focus-visible {
+  outline: 3px solid var(--amber); outline-offset: 2px; border-radius: 6px;
+}
+.search:focus-visible, .field input:focus-visible, .field select:focus-visible,
+.field textarea:focus-visible, .verify-card input:focus-visible,
+.lang-picker select:focus-visible {
+  outline: 3px solid var(--green-700); outline-offset: 1px;
+}
+
+/* Hover only where hover is real (mouse/trackpad), never sticky on touch */
+@media (hover: hover) and (pointer: fine) {
+  .btn, .customer-card, .activity-row, .chip, .receipt-code-chip {
+    transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+  }
+  .btn:hover, .chip:hover, .receipt-code-chip:hover { transform: translateY(-1px); }
+  .customer-card:hover, .activity-row:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px rgba(11, 61, 46, 0.14), var(--shadow);
+  }
+  .brand:hover .brand-text { text-decoration: underline; }
+}
+
+/* Small phones (360-430px): nothing clips, amounts shrink gracefully */
+@media (max-width: 430px) {
+  .business-name { max-width: 34vw; font-size: 0.8rem; }
+  .brand { font-size: 1.15rem; }
+  .brand-mark { width: 34px; height: 34px; }
+  .hero { padding: 1.05rem 1rem 0.95rem; border-radius: 18px; }
+  .hero-amount { font-size: clamp(1.9rem, 10.5vw, 2.6rem); }
+  .stat { padding: 0.8rem 0.85rem; }
+  .stat-value { font-size: 1.15rem; }
+  .customer-card { padding: 0.85rem 0.8rem; gap: 0.65rem; }
+  .avatar { width: 40px; height: 40px; }
+  .customer-balance { font-size: 1rem; }
+  .entry { padding: 0.85rem 0.8rem; gap: 0.65rem; }
+  .entry-icon { width: 34px; height: 34px; }
+  .action-row-secondary { flex-direction: column; }
+  .welcome-bar { align-items: flex-start; }
+  .pricing-card { flex-direction: column; }
+  .pricing-badge { align-self: stretch; }
+}
+
+/* Large phones / small tablets */
+@media (min-width: 560px) {
+  .home-actions { grid-template-columns: auto auto; justify-content: start; }
+  .home-actions .btn { padding-inline: 1.4rem; }
+  .sheet-backdrop { align-items: center; padding: 1rem; }
+  .sheet { border-radius: 22px; }
+  .tour-card { left: auto; width: min(430px, calc(100vw - 2rem)); right: 1rem; bottom: 1rem; }
+}
+
+/* Tablet (~768px) */
+@media (min-width: 768px) {
   .app { padding-top: 1.5rem; }
   .stat-grid { grid-template-columns: repeat(4, 1fr); }
   .customer-list { grid-template-columns: 1fr 1fr; }
-  .sheet-backdrop { align-items: center; padding: 1rem; }
-  .sheet { border-radius: 22px; }
   .business-name { max-width: none; }
+  .hero-amount { font-size: clamp(2.6rem, 6vw, 3.4rem); }
+  .verify-card { padding: 1.6rem; }
+  .detail-balance { font-size: 2.6rem; }
 }
+
+/* Desktop (1024px+): use the space — columns, not a stretched phone */
+@media (min-width: 1024px) {
+  .topbar-inner, .app, .footer { max-width: 1180px; }
+  .app { padding-top: 1.75rem; padding-bottom: 2.75rem; }
+  .dashboard-top {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: 1rem; align-items: stretch;
+  }
+  .dashboard-top .hero { display: flex; flex-direction: column; justify-content: center; }
+  .dashboard-top .stat-grid { grid-template-columns: 1fr 1fr; margin-top: 0; height: 100%; }
+  .dashboard-columns {
+    grid-template-columns: minmax(0, 7fr) minmax(300px, 5fr);
+    gap: 2rem; align-items: start;
+  }
+  .dashboard-side .section-head:first-child { margin-top: 1.6rem; }
+  .dashboard-main .customer-list { grid-template-columns: 1fr 1fr; }
+  .customer-layout {
+    grid-template-columns: minmax(320px, 5fr) minmax(0, 7fr);
+    gap: 2rem; align-items: start;
+  }
+  .customer-layout .detail-head { position: sticky; top: 84px; }
+  .customer-ledger-col .section-head { margin-top: 0.5rem; }
+  .tour-card { width: 440px; right: 1.5rem; bottom: 1.5rem; }
+  .pricing-card { margin-top: 1.6rem; }
+}
+
+/* Wide desktop (1440px+) */
+@media (min-width: 1440px) {
+  .topbar-inner, .app, .footer { max-width: 1280px; }
+  body { font-size: 17px; }
+  .hero-amount { font-size: 3.6rem; }
+  .dashboard-columns { gap: 2.5rem; }
+  .customer-layout { gap: 2.5rem; }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
   .sheet { animation: none; }
-  .btn:active { transform: none; }
+  .btn:active, .btn:hover, .customer-card:hover, .activity-row:hover,
+  .chip:hover, .receipt-code-chip:hover { transform: none; }
+  .btn, .customer-card, .activity-row, .chip, .receipt-code-chip { transition: none; }
+}
+
+/* Overflow guards (mobile hero/amount clipping lesson): grid/flex children
+   may shrink, pills and promise amounts may wrap instead of pushing out. */
+.dashboard-top > *, .dashboard-columns > *, .customer-layout > *,
+.stat-grid > *, .customer-list > *, .home-actions > *, .tour-actions > * { min-width: 0; }
+.status-pill { white-space: normal; text-align: right; overflow-wrap: anywhere; }
+.customer-side { min-width: 0; }
+@media (max-width: 430px) {
+  .entry-amount.promise-amount { white-space: normal; overflow-wrap: anywhere; }
+  .home-actions .btn { font-size: 0.95rem; }
+  .welcome-line { font-size: 0.95rem; }
+  .lang-picker select { max-width: 38vw; }
 }

@@ -6,6 +6,20 @@
   <title>OweBook — the credit book both sides can trust</title>
   <meta name="description" content="OweBook is the credit ledger for Nigerian distributors and retailers: who owes what, what was paid, and proof both sides can see." />
   <meta name="theme-color" content="#0b3d2e" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="OweBook" />
+  <meta property="og:title" content="OweBook — the credit book both sides can trust" />
+  <meta property="og:description" content="Who owes what, what was paid, and proof both sides can see. Credit ledger for Nigerian distributors and retailers — on the web and by phone call, in English, Pidgin, Hausa, Yoruba and Igbo." />
+  <meta property="og:image" content="assets/og-image.svg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="OweBook — the credit book both sides can trust" />
+  <meta name="twitter:description" content="Append-only credit ledger with trust-receipt codes and a voice agent. Built in Port Harcourt for Nigerian distributors and shops." />
+  <meta name="twitter:image" content="assets/og-image.svg" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="assets/logo.svg" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="OweBook" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b3d2e'/%3E%3Ctext x='32' y='44' font-family='Georgia,serif' font-size='36' font-weight='bold' fill='%23f5b942' text-anchor='middle'%3E₦%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
@@ -13,7 +27,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <button class="brand" id="brandBtn" type="button" aria-label="OweBook home">
-        <span class="brand-mark" aria-hidden="true">₦</span>
+        <img class="brand-mark" src="assets/logo.svg" alt="" aria-hidden="true" />
         <span class="brand-text">Owe<strong>Book</strong></span>
       </button>
       <div class="topbar-meta">
@@ -49,6 +63,7 @@
   </div>
 
   <div class="toast" id="toast" role="status" hidden></div>
+  <div id="tourRoot"></div>
 
   <noscript><p style="padding:1rem">OweBook needs JavaScript to run the ledger.</p></noscript>
   <script type="module" src="js/app.js"></script>
