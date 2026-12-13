@@ -4,6 +4,8 @@
 
 Built by [Samuel Erowele](https://github.com/samuelerowele), a senior Java backend developer in Port Harcourt, for the AWS Amplify Your Ideas hackathon (Commercial Potential) and the Twilio Voice AI Hackathon.
 
+**Live demo:** https://owebook.vercel.app (interim hosting; Amplify deployment pending AWS account verification)
+
 ## The problem
 
 Across Nigeria, goods move on credit every day. A distributor supplies a retailer with ₦450,000 of stock, the retailer pays ₦200,000 two weeks later, and the record of both events lives in a paper book, a WhatsApp chat, and two people's memories. When the balance is disputed — and it is disputed — payment stalls and a trading relationship built over years can break over one number nobody can prove.
