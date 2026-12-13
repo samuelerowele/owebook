@@ -73,3 +73,14 @@ Live demo: https://owebook.vercel.app · Repo: https://github.com/samuelerowele/
 ## Built with
 
 Twilio Voice (TwiML, `<Gather>` speech/DTMF), JavaScript (Node serverless functions), HTML/CSS, Vercel (interim hosting), AWS Amplify (planned deployment, free tier), GitHub Contents API (demo persistence), node:test.
+
+## Images for the Devpost gallery
+
+Product renders of the real UI/demo data, in `assets/promo/` (upload in this order):
+
+1. `voice-call-promo.png` (1200×1500) — gallery lead: "Wetin remain?" call, five languages
+2. `dashboard-phone.png` (1080×1680) — dashboard, ₦1,531,000 outstanding
+3. `customer-ledger-phone.png` (1080×1680) — Mama Nkechi ledger, receipt code chip
+4. `receipt-verify-phone.png` (1080×1680) — OWB-4X5P confirmed
+5. `social-card.png` (1200×630) — thumbnail / share card
+6. `instagram-square.png` (1080×1080) — social posts

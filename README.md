@@ -155,10 +155,15 @@ Voice state (call log, voice-appended entries) is seeded from the demo data. Wit
 
 ## Screenshots
 
-<!-- TODO: add screenshots before submission (dashboard, customer ledger, receipt) -->
-| Dashboard | Customer ledger | Payment receipt |
+Product renders of the real UI and demo data (no headless browser in the build environment, so these are faithful programmatic renders, labelled DEMO as in the app):
+
+| Dashboard | Customer ledger | Receipt verification |
 | --- | --- | --- |
-| _coming soon_ | _coming soon_ | _coming soon_ |
+| ![OweBook dashboard: total outstanding, overdue, customers, voice calls](assets/promo/dashboard-phone.png) | ![Mama Nkechi Stores ledger with receipt code OWB-4X5P](assets/promo/customer-ledger-phone.png) | ![Receipt OWB-4X5P confirmed: ₦200,000 paid, ₦250,000 balance](assets/promo/receipt-verify-phone.png) |
+
+| Voice agent | Share card | Instagram |
+| --- | --- | --- |
+| ![OweBook Voice: "Wetin remain?" answered with the exact balance, five languages](assets/promo/voice-call-promo.png) | ![OweBook — the credit book both sides can trust](assets/promo/social-card.png) | ![OweBook Instagram square](assets/promo/instagram-square.png) |
 
 ## Licence
 
