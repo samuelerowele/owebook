@@ -20,6 +20,7 @@ import {
   summarise,
 } from "./ledger.js";
 import { seedState } from "./seed.js";
+import { mergeVoiceEntries, voiceActivity } from "./voice-ui.js";
 
 const STORAGE_KEY = "owebook:v1";
 const app = document.getElementById("app");
@@ -54,6 +55,32 @@ let view = { name: "home" }; // { name: "home" } | { name: "customer", id }
 let filter = "all"; // all | overdue | owing | settled
 let search = "";
 
+/* Voice-call activity from /api/call-log (the web ↔ voice loop).
+   status: idle | loading | loaded | error. Fetched once, then cached;
+   the Refresh button forces a re-fetch after a demo call. */
+let voiceState = { status: "idle", payload: null };
+
+async function fetchVoiceCalls(force = false) {
+  if (voiceState.status === "loading") return;
+  if (!force && voiceState.status !== "idle") return;
+  if (!/^https?:$/.test(window.location.protocol)) {
+    voiceState = { status: "error", payload: null }; // e.g. opened as a local file
+    return;
+  }
+  voiceState = { ...voiceState, status: "loading" };
+  paintVoiceSection();
+  try {
+    const res = await fetch("/api/call-log", { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    voiceState = { status: "loaded", payload: await res.json() };
+  } catch {
+    voiceState = { status: "error", payload: null };
+  }
+  paintVoiceSection();
+  // A promise made by phone should also appear in that customer's ledger.
+  if (view.name === "customer" && voiceState.status === "loaded") render();
+}
+
 const today = () => isoDate();
 const customerById = (id) => state.customers.find((c) => c.id === id);
 const esc = (s) =>
@@ -86,6 +113,73 @@ function statusPill(status) {
     default:
       return `<span class="status-pill">${status.due ? `Due ${formatDate(status.due)}` : "Owing"}</span>`;
   }
+}
+
+/* ------------------------------------------------------------ voice calls */
+function voiceRowHtml(row) {
+  const inner = `
+    <span class="entry-icon voice-${row.kind}" aria-hidden="true">${row.icon}</span>
+    <span class="activity-main">
+      <p class="activity-title">${esc(row.title)} · ${esc(row.customerName)}</p>
+      <p class="activity-when">${esc(row.detail)}${row.whenLabel ? ` · ${esc(row.whenLabel)}` : ""}</p>
+    </span>`;
+  return row.customerId && customerById(row.customerId)
+    ? `<button class="activity-row" type="button" data-customer="${esc(row.customerId)}">${inner}</button>`
+    : `<div class="activity-row">${inner}</div>`;
+}
+
+function voiceSectionHtml() {
+  let body;
+  if (voiceState.status === "loading" || voiceState.status === "idle") {
+    body = `<div class="empty voice-empty"><p>Checking for voice calls…</p></div>`;
+  } else if (voiceState.status === "error") {
+    body = `<div class="empty voice-empty">
+      <p><strong>Voice activity unavailable here.</strong></p>
+      <p>Open the deployed app to see calls, promises and callback requests from the OweBook phone line.</p>
+    </div>`;
+  } else {
+    const activity = voiceActivity(voiceState.payload, (id) => customerById(id)?.name);
+    if (!activity.hasActivity) {
+      body = `<div class="empty voice-empty">
+        <p><strong>No voice calls yet.</strong></p>
+        <p>Call the OweBook number and ask for a balance, or promise a payment — it will show up here, in the same ledger.</p>
+      </div>`;
+    } else {
+      body = `
+        ${activity.promisesAndCallbacks.length ? `
+          <p class="voice-subhead">Promises &amp; callback requests</p>
+          <div class="activity">${activity.promisesAndCallbacks.map(voiceRowHtml).join("")}</div>` : ""}
+        ${activity.calls.length ? `
+          <p class="voice-subhead">Recent calls</p>
+          <div class="activity">${activity.calls.map(voiceRowHtml).join("")}</div>` : ""}`;
+    }
+  }
+  return `
+    <div class="section-head">
+      <h2>☎ Voice calls</h2>
+      <button class="btn btn-ghost voice-refresh" id="voiceRefreshBtn" type="button">↻ Refresh</button>
+    </div>
+    <div id="voiceSectionBody">${body}</div>`;
+}
+
+/** Re-paint just the voice section (after fetch), without a full render. */
+function paintVoiceSection() {
+  const host = document.getElementById("voiceSection");
+  if (!host) return;
+  host.innerHTML = voiceSectionHtml();
+  wireVoiceSection();
+}
+
+function wireVoiceSection() {
+  const refresh = document.getElementById("voiceRefreshBtn");
+  if (refresh) refresh.addEventListener("click", () => fetchVoiceCalls(true));
+  app.querySelectorAll("#voiceSection [data-customer]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      view = { name: "customer", id: btn.dataset.customer };
+      render();
+      window.scrollTo({ top: 0 });
+    })
+  );
 }
 
 /* ------------------------------------------------------------------- home */
@@ -198,11 +292,13 @@ function renderHome() {
               <p class="activity-title">${esc(entryTitle(e))} · ${esc(c ? c.name : "")}</p>
               <p class="activity-when">${formatDateTime(e.createdAt)}${e.source === "voice" ? " · by phone call" : ""}</p>
             </span>
-            <span class="entry-amount ${e.amount >= 0 ? "pos" : "neg"}">${e.amount >= 0 ? "+" : "−"}${formatNaira(Math.abs(e.amount))}</span>
+            <span class="entry-amount ${e.amount >= 0 ? "pos" : "neg"}">${entryAmountLabel(e)}</span>
           </button>`;
         })
         .join("")}
-    </div>`;
+    </div>
+
+    <section id="voiceSection" aria-label="Voice calls">${voiceSectionHtml()}</section>`;
 
   document.getElementById("addCustomerBtn").addEventListener("click", openAddCustomer);
   const searchInput = document.getElementById("searchInput");
@@ -220,24 +316,40 @@ function renderHome() {
       renderHome();
     })
   );
-  app.querySelectorAll("[data-customer]").forEach((btn) =>
+  app.querySelectorAll("[data-customer]").forEach((btn) => {
+    if (btn.closest("#voiceSection")) return; // wired by wireVoiceSection()
     btn.addEventListener("click", () => {
       view = { name: "customer", id: btn.dataset.customer };
       render();
       window.scrollTo({ top: 0 });
-    })
-  );
+    });
+  });
+  wireVoiceSection();
+  fetchVoiceCalls(); // once; cached afterwards, Refresh forces a re-fetch
 }
 
 /* --------------------------------------------------------------- customer */
 function entryIcon(type) {
-  return type === "credit" ? "↑" : type === "payment" ? "✓" : "±";
+  return type === "credit" ? "↑"
+    : type === "payment" ? "✓"
+    : type === "promise" ? "◷"
+    : type === "callback" ? "↩"
+    : "±";
 }
 function entryTitle(e) {
   if (e.type === "credit") return "Credit given";
   if (e.type === "payment")
     return `Payment received${e.method ? ` · ${e.method === "pos" ? "POS" : e.method}` : ""}`;
+  if (e.type === "promise")
+    return `Payment promised${e.promisedDate ? ` · by ${formatDate(e.promisedDate)}` : ""}`;
+  if (e.type === "callback") return "Callback requested";
   return "Adjustment";
+}
+/** Signed amount, except promise/callback which never move a balance. */
+function entryAmountLabel(e) {
+  if (e.type === "promise") return `${formatNaira(e.promisedAmount)} promised`;
+  if (e.type === "callback") return "—";
+  return `${e.amount >= 0 ? "+" : "−"}${formatNaira(Math.abs(e.amount))}`;
 }
 
 function renderCustomer(id) {
@@ -247,7 +359,15 @@ function renderCustomer(id) {
     return renderHome();
   }
   const status = statusOf(customer);
-  const rows = ledgerWithRunningBalance(state.entries, id).reverse(); // newest first
+  // Merge in promises/callbacks made by phone (zero-amount, so the
+  // running balance is unaffected) — the web ↔ voice loop, in the ledger.
+  const voiceEntries =
+    voiceState.status === "loaded"
+      ? mergeVoiceEntries(state.entries, voiceState.payload, id)
+      : [];
+  if (voiceState.status === "idle") fetchVoiceCalls();
+  const rows = ledgerWithRunningBalance([...state.entries, ...voiceEntries], id)
+    .reverse(); // newest first
   const lastPayment = entriesFor(state.entries, id).filter((e) => e.type === "payment").pop();
 
   const dueNote =
@@ -305,7 +425,7 @@ function renderCustomer(id) {
               }${e.source === "voice" ? " · recorded by phone call" : ""}</p>
             </div>
             <div class="entry-side">
-              <p class="entry-amount ${e.amount >= 0 ? "pos" : "neg"}">${e.amount >= 0 ? "+" : "−"}${formatNaira(Math.abs(e.amount))}</p>
+              <p class="entry-amount ${e.type === "promise" ? "promise-amount" : e.amount >= 0 ? "pos" : "neg"}">${entryAmountLabel(e)}</p>
               <p class="entry-running">bal ${formatNaira(e.runningBalance)}</p>
             </div>
           </article>`

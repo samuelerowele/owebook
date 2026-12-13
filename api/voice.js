@@ -10,7 +10,12 @@
  * Never hardcode the token here.
  */
 
-import { handleVoice, isValidTwilioSignature } from "../lib/voice-ledger.mjs";
+import {
+  handleVoice,
+  isValidTwilioSignature,
+  loadPersistentStore,
+  persistPersistentStore,
+} from "../lib/voice-ledger.mjs";
 
 async function readParams(req) {
   if (req.body && typeof req.body === "object") return req.body;
@@ -44,6 +49,8 @@ export default async function handler(req, res) {
     return;
   }
 
+  await loadPersistentStore(); // no-op unless GITHUB_TOKEN + GITHUB_STATE_REPO set
   const { status, contentType, body } = handleVoice(params, query);
+  await persistPersistentStore(); // never throws; a save failure must not break the call
   res.status(status).setHeader("Content-Type", contentType).send(body);
 }

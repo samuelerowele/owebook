@@ -207,6 +207,12 @@ a { color: var(--green-700); }
 .entry-icon.credit { background: #fdf0d3; color: var(--amber-dark); }
 .entry-icon.payment { background: var(--green-100); color: var(--green-700); }
 .entry-icon.adjustment { background: #e8eaf6; color: #3949ab; }
+.entry-icon.promise, .entry-icon.voice-promise { background: #fdf0d3; color: var(--amber-dark); }
+.entry-icon.callback, .entry-icon.voice-callback { background: var(--red-bg); color: var(--red); }
+.entry-icon.voice-balance, .entry-icon.voice-statement, .entry-icon.voice-call {
+  background: var(--green-100); color: var(--green-700);
+}
+.entry-amount.promise-amount { color: var(--amber-dark); font-size: 0.92rem; white-space: nowrap; }
 .entry-main { flex: 1 1 auto; min-width: 0; }
 .entry-title { margin: 0; font-weight: 700; }
 .entry-note { margin: 0.12rem 0 0; color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
@@ -228,7 +234,16 @@ a { color: var(--green-700); }
 .activity-row .entry-icon { width: 32px; height: 32px; font-size: 0.9rem; }
 .activity-main { flex: 1 1 auto; min-width: 0; }
 .activity-title { margin: 0; font-weight: 600; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.activity-when { margin: 0; color: var(--muted); font-size: 0.8rem; }
+.activity-when { margin: 0; color: var(--muted); font-size: 0.8rem; overflow-wrap: anywhere; }
+
+/* ---------- Voice calls ---------- */
+.voice-refresh { min-height: 44px; padding: 0.5rem 0.95rem; font-size: 0.92rem; }
+.voice-subhead {
+  margin: 1rem 0 0.55rem; font-size: 0.8rem; font-weight: 700;
+  letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted);
+}
+.voice-empty { padding: 1.6rem 1rem; }
+.voice-empty p { margin: 0.25rem 0; }
 
 /* ---------- Sheets (forms + receipt) ---------- */
 .sheet-backdrop {

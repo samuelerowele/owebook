@@ -25,6 +25,7 @@ OweBook replaces the paper book with a ledger both sides can trust:
 - **Append-only ledger** — credit given, payment received, and adjustment entries, timestamped with notes. Entries are never edited or deleted; a correction is a new adjustment entry with a reason, so the full history stays visible
 - **Overdue logic that means something** — payments are allocated to the oldest credit first (FIFO), so "overdue" is unpaid goods past their agreed due date, not just "has a balance"
 - **Payment confirmation receipt** — amount, method, date, reference, and balance remaining, shareable to the customer via a WhatsApp link
+- **Voice calls, visible in the web app** — a "Voice calls" section on the dashboard shows recent calls, payment promises and callback requests from the phone line (fetched from `/api/call-log`, with a Refresh button); promises made by phone also appear inside the customer's ledger, marked as recorded by phone call
 - **Mobile-first** — designed for the phone in the distributor's pocket; works just as well on desktop
 - **Demo data built in** — a working Port Harcourt distribution business loads instantly, no signup wall. Dates are generated relative to today, so the demo never goes stale
 
@@ -55,10 +56,13 @@ css/styles.css      Mobile-first styles (no framework)
 js/ledger.js        Pure ledger core — balance derivation, FIFO overdue, formatting. No DOM.
 js/seed.js          Demo business data, dates relative to today
 js/app.js           Rendering + interaction; appends entries, never edits them
+js/voice-ui.js      Pure helpers shaping /api/call-log for the Voice calls section
 api/voice.js        Twilio Voice webhook (serverless, Vercel)
 api/call-log.js     GET recent call activity as JSON (web ↔ voice loop)
 lib/voice-ledger.mjs  Voice call-flow state machine + spoken-naira helpers
-tests/              node:test suite (ledger core + voice webhooks)
+lib/voice-state-store.mjs  Persistence adapter (GitHub Contents API or in-memory)
+docs/               Devpost submission draft, demo script, AWS article draft
+tests/              node:test suite (ledger, voice, Pidgin parsing, persistence)
 amplify.yml         AWS Amplify Hosting build spec (static, no build step)
 ```
 
@@ -82,12 +86,12 @@ The same ledger, reachable by an ordinary phone call — because many retailers 
 ### Call flow
 
 1. **Identify** — the caller's number is matched against customer phone numbers. Unknown callers say their shop name (fuzzy-matched, e.g. "Mama Nkechi") or press a demo shop code (1 = Mama Nkechi Stores, 2 = Okafor Wholesale, in seed order).
-2. **Three intents only** — say it or press it:
-   - **Balance (1)** — "how much do I owe?" reads the derived balance, last payment, and due/overdue status.
-   - **Payment promise (2)** — "I will pay one hundred thousand naira on Friday" (speech or keypad amount + `#`, day by speech or days-from-now 1–7) appends a zero-amount `promise` ledger entry and confirms it back. The balance does not move until payment is actually received — a promise is not money.
-   - **Statement (3)** — reads the last three ledger entries aloud, states the balance, and notes a WhatsApp summary link will follow.
+2. **Three intents only** — say it or press it, in formal English, informal English or Nigerian Pidgin:
+   - **Balance (1)** — "how much do I owe?", "how much I dey owe?", "wetin remain?", "my balance" reads the derived balance, last payment, and due/overdue status.
+   - **Payment promise (2)** — "I will pay one hundred thousand naira on Friday", or one-shot "I go pay two fifty k on Friday" / "na Friday I go pay" (amounts like `two fifty k`, `250 thousand`, `₦100,000`, `one point five million`; days like `tomorrow`, `next tomorrow`, `next week Monday`, `end of month`; or keypad amount + `#` and days-from-now 1–7) appends a zero-amount `promise` ledger entry and confirms it back. The balance does not move until payment is actually received — a promise is not money.
+   - **Statement (3)** — "send my statement", "wetin I don pay" reads the last three ledger entries aloud, states the balance, and notes a WhatsApp summary link will follow.
 3. **Fallbacks** — unclear speech is repeated once; a second miss logs a `callback` entry and closes politely.
-4. **Every call is logged** — `GET /api/call-log` returns recent calls, their events, voice-appended entries, and current balances. That web ↔ voice loop is the demo moment: promise by phone, see it in the ledger.
+4. **Every call is logged and visible in the web app** — `GET /api/call-log` returns recent calls, their events, voice-appended entries, and current balances; the dashboard's **Voice calls** section renders it (promises & callback requests first, then recent calls, with a Refresh button), and phone promises appear inside the customer's ledger. That web ↔ voice loop is the demo moment: promise by phone, see it in the ledger.
 
 Amounts are spoken in words ("two hundred and fifty thousand naira"), and the voice layer imports the **same** `js/ledger.js` core and `js/seed.js` demo business as the web app — one balance derivation, two ways in.
 
@@ -104,14 +108,30 @@ Once the account has a voice-capable number (promo credit / upgrade):
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `TWILIO_AUTH_TOKEN` | Production only | When set, `/api/voice` validates Twilio's `X-Twilio-Signature` (HMAC-SHA1) and rejects unsigned requests. Unset = demo/local mode, all requests accepted. Never commit the token. |
+| `GITHUB_TOKEN` | Optional (persistence) | Fine-grained GitHub token, **Contents read/write on the state repo only** (see below). With `GITHUB_STATE_REPO`, voice state survives serverless recycling. Never commit the token. |
+| `GITHUB_STATE_REPO` | Optional (persistence) | `owner/repo` of a **private** repo holding the voice-state JSON file. |
+| `GITHUB_STATE_PATH` | Optional | State file path in that repo. Default `owebook-voice-state.json`. |
+
+### Persistence setup (optional, ₦0)
+
+Without persistence, call logs and phone promises live in memory and reset when the serverless instance recycles. To make them durable at demo scale:
+
+1. Create a **private** GitHub repo, e.g. `owebook-state` (it will hold customer call data — never make it public).
+2. GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token: repository access = **only** that repo; permissions = **Contents: Read and write**; shortest expiry you're comfortable renewing.
+3. In Vercel (Project → Settings → Environment Variables) set `GITHUB_TOKEN` to the token and `GITHUB_STATE_REPO` to `your-username/owebook-state`. Redeploy.
+4. Verify: `GET /api/call-log` should report `"persistence": "github"`.
+
+The adapter (`lib/voice-state-store.mjs`) is a tiny load/save interface; load/save failures fall back to memory-only and never break a phone call. Production replaces it with PostgreSQL behind the same interface.
 
 ### Demo script (under 3 minutes)
 
-Call the number → (unknown number) say "Mama Nkechi Stores" → press 1: balance ₦250,000, last payment ₦200,000 → call again, press 2, say "one hundred thousand naira", say "Friday" → open `/api/call-log` (or the web app) and show the promise entry sitting in the same ledger.
+Full shot-by-shot script: [docs/demo-script.md](docs/demo-script.md). Short version: call the number → "how much I dey owe?" → balance ₦250,000 → call again, "I go pay two fifty k on Friday" → open the web app, tap Refresh in Voice calls, show the promise in the same ledger.
+
+Submission drafts live in [docs/](docs/): Devpost submission, demo script, AWS article draft.
 
 ### Known limitation
 
-Voice state (call log, voice-appended entries) lives in an in-memory store seeded from the demo data. Serverless instances are ephemeral, so it resets when the instance recycles. The store is isolated behind `createStore()`/`getStore()` in `lib/voice-ledger.mjs` so the production database (Java/Spring Boot + PostgreSQL) replaces it without touching the call flow.
+Voice state (call log, voice-appended entries) is seeded from the demo data. With the persistence env vars above it survives instance recycling; without them it is memory-only. Either way the store is isolated behind `createStore()`/`getStore()` in `lib/voice-ledger.mjs` so the production database (Java/Spring Boot + PostgreSQL) replaces it without touching the call flow. Concurrent calls could race on the state file — acceptable at demo scale, solved properly by the database.
 
 ## Cost to run
 
