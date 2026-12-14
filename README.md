@@ -30,6 +30,7 @@ OweBook replaces the paper book with a ledger both sides can trust:
 - **Installable PWA** — manifest + service worker cache the static shell for offline use; `/api/*` is never cached, so voice activity is always live
 - **Responsive, phone to wide desktop** — breakpoints at 430 / 560 / 768 / 1024 / 1440px: bottom-sheet flows and ≥44px touch targets on phone, multi-column dashboard (customers + voice/pricing rail) and sticky customer summary on desktop, hover states only on hover-capable devices, visible keyboard focus, no horizontal overflow, large naira amounts wrap instead of clipping
 - **Payment confirmation receipt** — amount, method, date, reference, receipt code, and balance remaining, shareable to the customer via a WhatsApp link
+- **Talk to OweBook (browser demo)** — the same voice agent in the browser via the Web Speech API (text fallback where recognition is unavailable): balance, promise with confirm-back, statement and receipt verify in Pidgin/English, transcript, mute/stop controls, clearly labelled a browser demo — not a phone call. Promises made here append to the same ledger, marked "browser demo"
 - **Voice calls, visible in the web app** — a "Voice calls" section on the dashboard shows recent calls, payment promises and callback requests from the phone line (fetched from `/api/call-log`, with a Refresh button); promises made by phone also appear inside the customer's ledger, marked as recorded by phone call
 - **Mobile-first** — designed for the phone in the distributor's pocket; works just as well on desktop
 - **Demo data built in** — a working Port Harcourt distribution business loads instantly, no signup wall. Dates are generated relative to today, so the demo never goes stale
@@ -65,12 +66,16 @@ js/voice-ui.js      Pure helpers shaping /api/call-log for the Voice calls secti
 js/receipt.js       Trust-receipt codes: derive, normalise, DTMF encode/decode, lookup
 js/i18n.js          English/Pidgin/Hausa/Yoruba/Igbo greetings, menu, balance lines
 js/tour.js          Guided demo tour step definitions (pure data)
+js/nlp.js           Shared deterministic NLP engine (intent/entities/confidence)
+js/agent.js         Shared conversation agent (browser demo + relay)
 manifest.json + sw.js  PWA installability + offline shell (never caches /api)
 assets/             Logo mark + Open Graph image (SVG)
 api/voice.js        Twilio Voice webhook (serverless, Vercel)
 api/call-log.js     GET recent call activity as JSON (web ↔ voice loop)
 lib/voice-ledger.mjs  Voice call-flow state machine + spoken-naira helpers
 lib/voice-state-store.mjs  Persistence adapter (GitHub Contents API or in-memory)
+lib/relay.mjs       Conversation Relay handler (tested, gated — not live on Trial)
+api/relay.js        Relay TwiML entry point; falls back to /api/voice unconfigured
 docs/               Devpost submission draft, demo script, AWS article draft
 tests/              node:test suite (ledger, voice, Pidgin parsing, persistence)
 amplify.yml         AWS Amplify Hosting build spec (static, no build step)
@@ -102,10 +107,13 @@ The same ledger, reachable by an ordinary phone call — because many retailers 
    - **Payment promise (2)** — "I will pay one hundred thousand naira on Friday", or one-shot "I go pay two fifty k on Friday" / "na Friday I go pay" (amounts like `two fifty k`, `250 thousand`, `₦100,000`, `one point five million`; days like `tomorrow`, `next tomorrow`, `next week Monday`, `end of month`; or keypad amount + `#` and days-from-now 1–7) appends a zero-amount `promise` ledger entry and confirms it back. The balance does not move until payment is actually received — a promise is not money.
    - **Statement (3)** — "send my statement", "wetin I don pay" reads the last three ledger entries aloud, states the balance, and notes a WhatsApp summary link will follow.
    - **Verify receipt (4)** — "verify receipt" then say the code ("O W B 4 X 5 P") or key it in multi-tap style: each character is its keypad key + tap position, digits use tap 0 (so `4X5P` = `40 92 50 71`), then `#`. The agent reads back amount, date, method and balance after, or says the code was not recognised (one retry).
-4. **Fallbacks** — unclear speech is repeated once; a second miss logs a `callback` entry and closes politely.
-4. **Every call is logged and visible in the web app** — `GET /api/call-log` returns recent calls, their events, voice-appended entries, and current balances; the dashboard's **Voice calls** section renders it (promises & callback requests first, then recent calls, with a Refresh button), and phone promises appear inside the customer's ledger. That web ↔ voice loop is the demo moment: promise by phone, see it in the ledger.
+4. **Conversation quality** — callers can interrupt any prompt (barge-in); low-confidence speech gets a clarification turn before acting; a frustrated caller or anyone asking for a human is escalated to a logged callback instead of looping; after a balance/statement the agent offers a payment promise in the same call (next-best-action, especially when overdue); and every promise is confirmed back — amount and day — before anything is written.
+5. **Fallbacks** — unclear speech is repeated once; a second miss logs a `callback` entry and closes politely.
+6. **Every call is logged and visible in the web app** — `GET /api/call-log` returns recent calls, their events, voice-appended entries, and current balances; the dashboard's **Voice calls** section renders it (promises & callback requests first, then recent calls, with a Refresh button), and phone promises appear inside the customer's ledger. That web ↔ voice loop is the demo moment: promise by phone, see it in the ledger.
 
-Amounts are spoken in words ("two hundred and fifty thousand naira"), and the voice layer imports the **same** `js/ledger.js` core and `js/seed.js` demo business as the web app — one balance derivation, two ways in.
+Amounts are spoken in words ("two hundred and fifty thousand naira"), and the voice layer imports the **same** `js/ledger.js` core and `js/seed.js` demo business as the web app — one balance derivation, two ways in. Understanding is a deterministic NLP engine (`js/nlp.js`) shared by the phone webhook, the browser demo and the Conversation Relay handler, behind an adapter interface an LLM classifier could later implement — no LLM is called or claimed today. Every webhook turn is timed and logged (`webhook-timing` call events, `X-OweBook-Handler-Ms` header); the hot path is synchronous with no external calls.
+
+**Conversation Relay readiness:** relay events (setup/prompt/interrupt/dtmf/error) are handled and unit-tested in `lib/relay.mjs`, and `/api/relay` only returns `<ConversationRelay>` when `CONVERSATION_RELAY_WSS_URL` points at a real WebSocket host — otherwise it falls back out loud to the classic flow. Relay is not live: it needs an upgraded (non-Trial) account, a WebSocket host, and speech/LLM provider config. Exact steps: [docs/twilio-go-live.md](docs/twilio-go-live.md).
 
 ### Pointing a Twilio number at it
 
@@ -123,6 +131,7 @@ Once the account has a voice-capable number (promo credit / upgrade):
 | `GITHUB_TOKEN` | Optional (persistence) | Fine-grained GitHub token, **Contents read/write on the state repo only** (see below). With `GITHUB_STATE_REPO`, voice state survives serverless recycling. Never commit the token. |
 | `GITHUB_STATE_REPO` | Optional (persistence) | `owner/repo` of a **private** repo holding the voice-state JSON file. |
 | `GITHUB_STATE_PATH` | Optional | State file path in that repo. Default `owebook-voice-state.json`. |
+| `CONVERSATION_RELAY_WSS_URL` | Optional (Relay) | `wss://` URL of a WebSocket host running `lib/relay.mjs`. Unset = `/api/relay` falls back to the classic flow. Relay also needs a non-Trial account. |
 
 ### Persistence setup (optional, ₦0)
 
@@ -139,7 +148,7 @@ The adapter (`lib/voice-state-store.mjs`) is a tiny load/save interface; load/sa
 
 Full shot-by-shot script: [docs/demo-script.md](docs/demo-script.md). Short version: call the number → press 2 for Pidgin → "how much I dey owe?" → balance ₦250,000 → call again, "I go pay two fifty k on Friday" → press 4 and verify receipt `OWB-4X5P` by voice → open the web app, tap Refresh in Voice calls, show the promise and the same code verified in the ledger. No phone handy? The web **Watch the story** tour tells the same story in 60 seconds.
 
-Submission drafts live in [docs/](docs/): Devpost submission, demo script, AWS article draft.
+Submission drafts live in [docs/](docs/): Devpost submission (with judging-criteria mapping), demo video pack, Twilio go-live checklist, AWS article draft.
 
 ### Known limitation
 

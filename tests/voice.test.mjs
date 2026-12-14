@@ -107,10 +107,21 @@ test("payment promise appends a zero-amount entry; balance does not move", () =>
   assert.match(amountStep, /You will pay one hundred thousand naira/);
   assert.match(amountStep, /On which day/);
 
-  const done = call(
+  const confirm = call(
     store,
     { From: "+2348030000001", SpeechResult: "Friday" },
     { step: "promise-day", customer: "c-mama-nkechi", amount: "100000" }
+  );
+  // Confirm-back first: nothing is recorded until the caller says yes.
+  assert.match(confirm, /Just to confirm/);
+  assert.match(confirm, /you will pay one hundred thousand naira by/);
+  assert.equal(store.entries.find((e) => e.type === "promise"), undefined);
+
+  const date = confirm.match(/date=([0-9-]+)/)[1];
+  const done = call(
+    store,
+    { From: "+2348030000001", Digits: "1" },
+    { step: "promise-confirm", customer: "c-mama-nkechi", amount: "100000", date }
   );
   assert.match(done, /recorded your promise to pay one hundred thousand naira by/);
   assert.match(done, /balance remains two hundred and fifty thousand naira/);
@@ -146,7 +157,8 @@ test("statement reads the last three entries and the balance", () => {
   assert.match(twiml, /payment received, one million naira/);
   assert.match(twiml, /adjustment of fifteen thousand naira/);
   assert.match(twiml, /balance now is one hundred and eighty-five thousand naira/);
-  assert.match(twiml, /WhatsApp/);
+  assert.doesNotMatch(twiml, /We will also send/); // no unfulfilled WhatsApp promise
+  assert.match(twiml, /promise a payment now/); // next-best-action offer
 });
 
 test("unclear speech repeats once, then logs a callback entry", () => {

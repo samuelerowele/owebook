@@ -554,3 +554,17 @@ img, svg { max-width: 100%; }
   .welcome-line { font-size: 0.95rem; }
   .lang-picker select { max-width: 38vw; }
 }
+
+/* ---------- Talk to OweBook (browser demo) ---------- */
+.demo-card { background: var(--card); border: 1.5px solid var(--line); border-radius: 16px; padding: 1rem; }
+.demo-note { margin: 0 0 0.75rem; color: var(--muted); font-size: 0.92rem; }
+.demo-label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.75rem; }
+.demo-label select { display: block; width: 100%; min-height: 44px; margin-top: 0.35rem; border: 1.5px solid var(--line); border-radius: 10px; padding: 0.5rem; background: var(--card); color: inherit; }
+.demo-transcript { max-height: 260px; overflow-y: auto; border: 1.5px solid var(--line); border-radius: 12px; padding: 0.75rem; margin-bottom: 0.75rem; }
+.demo-line { margin: 0.35rem 0; font-size: 0.95rem; overflow-wrap: anywhere; }
+.demo-line.you { text-align: right; }
+.demo-chips { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 0.75rem; }
+.demo-form { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+.demo-input { flex: 1 1 auto; min-width: 0; }
+.demo-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.demo-controls .btn { min-height: 44px; }

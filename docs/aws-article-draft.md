@@ -42,7 +42,7 @@ Teaching the parser how the market actually talks — Pidgin ("wetin remain?"), 
 
 The app itself is deliberately boring technology: static HTML/CSS/vanilla JS with no build step, plus two small serverless functions for the voice webhook and call log. That is a feature. It deploys anywhere, loads fast on the phones distributors actually carry, and the whole thing is well under 100 KB.
 
-A tip that helped: **write the ledger core as pure functions first, with tests, before any UI.** Balance derivation, FIFO overdue, formatting — all testable without a browser. By the time I built screens and the voice agent, the money logic was already proven, and both interfaces just rendered it. 34 automated tests now cover the ledger, the call flows, the Pidgin parsing, and persistence.
+A tip that helped: **write the ledger core as pure functions first, with tests, before any UI.** Balance derivation, FIFO overdue, formatting — all testable without a browser. By the time I built screens and the voice agent, the money logic was already proven, and both interfaces just rendered it. 59 automated tests now cover the ledger, the call flows, the Pidgin parsing, and persistence.
 
 ## What it costs to run
 

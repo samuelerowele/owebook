@@ -24,6 +24,7 @@ import { mergeVoiceEntries, voiceActivity } from "./voice-ui.js";
 import { findReceipt, receiptCodeForEntry } from "./receipt.js";
 import { LANGUAGES, isLanguage, welcomeLine } from "./i18n.js";
 import { TOUR_CUSTOMER_ID, TOUR_STEPS, tourStep } from "./tour.js";
+import { createAgentSession } from "./agent.js";
 
 const STORAGE_KEY = "owebook:v1";
 const app = document.getElementById("app");
@@ -214,6 +215,173 @@ function wireVoiceSection() {
   );
 }
 
+
+/* ------------------------------------------- Talk to OweBook (browser demo)
+   Same agent, same NLP engine, same ledger as the phone line — running
+   in the browser via the Web Speech API where available, with a text
+   fallback everywhere else. This is a browser demo of the agent, NOT a
+   phone call; the Twilio number is the phone front door. */
+let demoSession = null;
+let demoCustomerId = "c-mama-nkechi";
+let demoLines = [];
+let demoMuted = false;
+let demoRecognition = null;
+let demoListening = false;
+
+function demoSectionHtml() {
+  const speechOk = "SpeechRecognition" in window || "webkitSpeechRecognition" in window;
+  return `
+    <div class="section-head"><h2>🎙 Talk to OweBook</h2></div>
+    <div class="demo-card">
+      <p class="demo-note"><strong>Browser demo of the same voice agent</strong> — not a phone call.
+      Same intent engine, same ledger, demo data. ${speechOk
+        ? "Tap Talk and speak, or type below."
+        : "Speech recognition is not available in this browser, so type below — the agent is identical."}</p>
+      <label class="demo-label">You are calling as
+        <select id="demoCustomer" aria-label="Demo customer">
+          ${state.customers.map((c) => `<option value="${c.id}" ${c.id === demoCustomerId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}
+        </select>
+      </label>
+      <div class="demo-transcript" id="demoTranscript" aria-live="polite" aria-label="Conversation transcript">
+        ${demoLines.length
+          ? demoLines.map((l) => `<p class="demo-line ${l.who}"><strong>${l.who === "agent" ? "OweBook" : "You"}:</strong> ${esc(l.text)}</p>`).join("")
+          : `<p class="demo-line agent">Tap <strong>Start</strong>, then ask: “How much I dey owe?”</p>`}
+      </div>
+      <div class="demo-chips" role="group" aria-label="Example phrases">
+        ${["How much I dey owe?", "I go pay two fifty k on Friday", "Verify receipt O W B 4 X 5 P", "Send my statement"]
+          .map((phrase) => `<button class="chip" type="button" data-demo-phrase="${esc(phrase)}">${esc(phrase)}</button>`).join("")}
+      </div>
+      <form class="demo-form" id="demoForm">
+        <input class="search demo-input" id="demoInput" type="text" autocomplete="off"
+          placeholder="Type what you would say…" aria-label="Type what you would say" />
+        <button class="btn btn-ghost" type="submit">Send</button>
+      </form>
+      <div class="demo-controls">
+        <button class="btn btn-amber" id="demoStartBtn" type="button">${demoSession ? "↻ Restart" : "▶ Start"}</button>
+        <button class="btn btn-ghost" id="demoTalkBtn" type="button" ${speechOk ? "" : "disabled"}>${demoListening ? "■ Stop listening" : "🎙 Talk"}</button>
+        <button class="btn btn-ghost" id="demoMuteBtn" type="button" aria-pressed="${demoMuted}">${demoMuted ? "🔇 Voice off" : "🔊 Voice on"}</button>
+      </div>
+    </div>`;
+}
+
+function paintDemoSection() {
+  const host = document.getElementById("demoSection");
+  if (!host) return;
+  host.innerHTML = demoSectionHtml();
+  wireDemoSection();
+  const transcript = document.getElementById("demoTranscript");
+  if (transcript) transcript.scrollTop = transcript.scrollHeight;
+}
+
+function demoSpeak(text) {
+  if (demoMuted || !("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = "en-GB";
+  utterance.rate = 1.02;
+  window.speechSynthesis.speak(utterance);
+}
+
+function demoStart() {
+  demoSession = createAgentSession({
+    business: state.business,
+    customers: state.customers,
+    entries: state.entries,
+    customerId: demoCustomerId,
+    lang: language,
+    appendEntry: (fields) => {
+      const entry = makeEntry({
+        id: `browser-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        source: "browser-demo",
+        ...fields,
+      });
+      state.entries.push(entry);
+      saveState(state);
+      return entry;
+    },
+  });
+  const greeting = demoSession.greeting();
+  demoLines = [{ who: "agent", text: greeting.text }];
+  paintDemoSection();
+  demoSpeak(greeting.text);
+}
+
+function demoTurn(text, confidence) {
+  const said = String(text || "").trim();
+  if (!said) return;
+  if (!demoSession) demoStart();
+  demoLines.push({ who: "you", text: said });
+  const result = demoSession.handle(said, { confidence });
+  demoLines.push({ who: "agent", text: result.text });
+  paintDemoSection();
+  demoSpeak(result.text);
+  if (result.action === "promise-recorded" || result.action === "callback") {
+    toast(result.action === "promise-recorded"
+      ? "Promise recorded in the ledger below"
+      : "Callback request recorded");
+    // Refresh dashboard totals/ledger while keeping the transcript.
+    const lines = demoLines;
+    renderHome();
+    demoLines = lines;
+    paintDemoSection();
+  }
+}
+
+function wireDemoSection() {
+  const start = document.getElementById("demoStartBtn");
+  if (start) start.addEventListener("click", demoStart);
+  const customerSelect = document.getElementById("demoCustomer");
+  if (customerSelect) customerSelect.addEventListener("change", () => {
+    demoCustomerId = customerSelect.value;
+    demoSession = null;
+    demoLines = [];
+    paintDemoSection();
+  });
+  const form = document.getElementById("demoForm");
+  if (form) form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = document.getElementById("demoInput");
+    demoTurn(input.value);
+  });
+  app.querySelectorAll("[data-demo-phrase]").forEach((btn) =>
+    btn.addEventListener("click", () => demoTurn(btn.dataset.demoPhrase))
+  );
+  const mute = document.getElementById("demoMuteBtn");
+  if (mute) mute.addEventListener("click", () => {
+    demoMuted = !demoMuted;
+    if (demoMuted && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    paintDemoSection();
+  });
+  const talk = document.getElementById("demoTalkBtn");
+  if (talk) talk.addEventListener("click", () => {
+    if (demoListening && demoRecognition) {
+      demoRecognition.stop();
+      return;
+    }
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) return;
+    if (!demoSession) demoStart();
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    demoRecognition = new Recognition();
+    demoRecognition.lang = "en-GB";
+    demoRecognition.interimResults = false;
+    demoRecognition.maxAlternatives = 1;
+    demoRecognition.onresult = (event) => {
+      const alt = event.results[0][0];
+      demoTurn(alt.transcript, alt.confidence);
+    };
+    demoRecognition.onend = () => { demoListening = false; paintDemoSection(); };
+    demoRecognition.onerror = () => {
+      demoListening = false;
+      demoLines.push({ who: "agent", text: "Sorry, I could not hear that. Please type it below instead." });
+      paintDemoSection();
+    };
+    demoListening = true;
+    paintDemoSection();
+    demoRecognition.start();
+  });
+}
+
 /* ------------------------------------------------------------------- home */
 function renderHome() {
   const s = summarise(state.customers, state.entries, today());
@@ -341,7 +509,7 @@ function renderHome() {
             <span class="entry-icon ${e.type}" aria-hidden="true">${entryIcon(e.type)}</span>
             <span class="activity-main">
               <p class="activity-title">${esc(entryTitle(e))} · ${esc(c ? c.name : "")}</p>
-              <p class="activity-when">${formatDateTime(e.createdAt)}${e.source === "voice" ? " · by phone call" : ""}</p>
+              <p class="activity-when">${formatDateTime(e.createdAt)}${e.source === "voice" ? " · by phone call" : e.source === "browser-demo" ? " · browser demo" : ""}</p>
             </span>
             <span class="entry-amount ${e.amount >= 0 ? "pos" : "neg"}">${entryAmountLabel(e)}</span>
           </button>`;
@@ -350,6 +518,8 @@ function renderHome() {
     </div>
 
     <section id="voiceSection" data-tour="voice" aria-label="Voice calls">${voiceSectionHtml()}</section>
+
+    <section id="demoSection" aria-label="Talk to OweBook browser demo">${demoSectionHtml()}</section>
 
     <section class="pricing-card" aria-label="Pricing for distributors">
       <div>
@@ -399,6 +569,7 @@ function renderHome() {
     });
   });
   wireVoiceSection();
+  wireDemoSection();
   fetchVoiceCalls(); // once; cached afterwards, Refresh forces a re-fetch
 }
 
@@ -498,7 +669,7 @@ function renderCustomer(id) {
               ${e.type === "payment" ? `<p class="entry-receipt"><button class="receipt-code-chip" type="button" data-verify-code="${receiptCodeForEntry(e)}" title="Verify this receipt">🧾 ${receiptCodeForEntry(e)}</button></p>` : ""}
               <p class="entry-when">${formatDateTime(e.createdAt)}${
                 e.dueDate ? ` · due ${formatDate(e.dueDate)}` : ""
-              }${e.source === "voice" ? " · recorded by phone call" : ""}</p>
+              }${e.source === "voice" ? " · recorded by phone call" : e.source === "browser-demo" ? " · recorded in browser demo" : ""}</p>
             </div>
             <div class="entry-side">
               <p class="entry-amount ${e.type === "promise" ? "promise-amount" : e.amount >= 0 ? "pos" : "neg"}">${entryAmountLabel(e)}</p>

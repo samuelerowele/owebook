@@ -86,12 +86,21 @@ test("informal days parse: next week weekday, end of month, next tomorrow", () =
   assert.equal(parsePromiseDay("na Friday I go pay", "", sunday), "2026-12-18");
 });
 
-test("one-shot Pidgin promise records amount + day in a single turn", () => {
+test("one-shot Pidgin promise parses amount + day, then confirms before recording", () => {
   const store = createStore();
-  const twiml = call(
+  const confirm = call(
     store,
     { From: "+2348030000001", SpeechResult: "I go pay two fifty k on Friday" },
     { step: "menu", customer: "c-mama-nkechi" }
+  );
+  assert.match(confirm, /Just to confirm/);
+  assert.match(confirm, /you will pay two hundred and fifty thousand naira by/);
+  assert.equal(store.entries.find((e) => e.type === "promise"), undefined);
+  const date = confirm.match(/date=([0-9-]+)/)[1];
+  const twiml = call(
+    store,
+    { From: "+2348030000001", SpeechResult: "yes" },
+    { step: "promise-confirm", customer: "c-mama-nkechi", amount: "250000", date }
   );
   assert.match(twiml, /recorded your promise to pay two hundred and fifty thousand naira by/);
   const promise = store.entries.find((e) => e.type === "promise");
@@ -230,8 +239,11 @@ test("github adapter loads 404 as empty, saves with sha on update", async () => 
 
 test("voice state serializes, hydrates into a fresh store, dedupes", () => {
   const store = createStore();
-  call(store, { From: "+2348030000001", SpeechResult: "I go pay 100k on Friday" },
+  const confirm = call(store, { From: "+2348030000001", SpeechResult: "I go pay 100k on Friday" },
     { step: "menu", customer: "c-mama-nkechi" });
+  const date = confirm.match(/date=([0-9-]+)/)[1];
+  call(store, { From: "+2348030000001", Digits: "1" },
+    { step: "promise-confirm", customer: "c-mama-nkechi", amount: "100000", date });
   const data = serializeVoiceState(store);
   assert.equal(data.voiceEntries.length, 1);
   assert.ok(data.callLog.length >= 1);

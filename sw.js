@@ -3,7 +3,7 @@
  * Caches static assets only. /api/* (Twilio voice webhook, call log)
  * is NEVER cached: voice activity must always be live.
  */
-const CACHE = "owebook-shell-v1";
+const CACHE = "owebook-shell-v2";
 const SHELL = [
   ".",
   "index.html",
@@ -15,6 +15,8 @@ const SHELL = [
   "js/receipt.js",
   "js/i18n.js",
   "js/tour.js",
+  "js/nlp.js",
+  "js/agent.js",
   "assets/logo.svg",
   "manifest.json",
 ];

@@ -29,6 +29,7 @@ async function readParams(req) {
 }
 
 export default async function handler(req, res) {
+  const startedAt = performance.now();
   if (req.method !== "POST") {
     res.status(405).setHeader("Content-Type", "text/plain").send("POST only");
     return;
@@ -50,7 +51,17 @@ export default async function handler(req, res) {
   }
 
   await loadPersistentStore(); // no-op unless GITHUB_TOKEN + GITHUB_STATE_REPO set
-  const { status, contentType, body } = handleVoice(params, query);
+  const { status, contentType, body, handlerMs } = handleVoice(params, query);
   await persistPersistentStore(); // never throws; a save failure must not break the call
-  res.status(status).setHeader("Content-Type", contentType).send(body);
+  // Latency evidence without slowing the call: handler time is logged
+  // per turn in the call record and exposed as a response header.
+  const totalMs = Math.round((performance.now() - startedAt) * 10) / 10;
+  console.log(JSON.stringify({
+    event: "owebook-voice-webhook", step: query.step || "start",
+    handlerMs, totalMs,
+  }));
+  res.status(status)
+    .setHeader("Content-Type", contentType)
+    .setHeader("X-OweBook-Handler-Ms", String(handlerMs ?? totalMs))
+    .send(body);
 }
