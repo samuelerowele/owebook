@@ -88,7 +88,12 @@ async function fetchVoiceCalls(force = false) {
   voiceState = { ...voiceState, status: "loading" };
   paintVoiceSection();
   try {
-    const res = await fetch("/api/call-log", { cache: "no-store" });
+    // On static hosts (AWS Amplify) there is no /api; read voice activity
+    // from the voice deployment so the web ↔ voice loop still shows.
+    let res = await fetch("/api/call-log", { cache: "no-store" }).catch(() => null);
+    if (!res || !res.ok) {
+      res = await fetch("https://owebook.vercel.app/api/call-log", { cache: "no-store" });
+    }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     voiceState = { status: "loaded", payload: await res.json() };
   } catch {

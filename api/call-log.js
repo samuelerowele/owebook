@@ -14,6 +14,8 @@
 import { callLogPayload, loadPersistentStore } from "../lib/voice-ledger.mjs";
 
 export default async function handler(req, res) {
+  // Read-only demo payload; allow the Amplify-hosted web app to read it.
+  res.setHeader("Access-Control-Allow-Origin", "*");
   if (req.method !== "GET") {
     res.status(405).json({ error: "GET only" });
     return;
